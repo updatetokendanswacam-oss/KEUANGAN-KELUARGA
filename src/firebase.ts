@@ -2,9 +2,13 @@ import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
+  browserSessionPersistence,
   getAuth,
   GoogleAuthProvider,
-  setPersistence,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  inMemoryPersistence,
+  type Auth,
 } from 'firebase/auth';
 import {
   doc,
@@ -62,11 +66,25 @@ function createFirestoreInstance(): Firestore {
   }
 }
 
+function createAuthInstance(): Auth {
+  try {
+    return initializeAuth(app, {
+      persistence: [
+        indexedDBLocalPersistence,
+        browserLocalPersistence,
+        browserSessionPersistence,
+        inMemoryPersistence,
+      ],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    return getAuth(app);
+  }
+}
+
 export const db: Firestore = createFirestoreInstance();
-export const auth = getAuth(app);
-setPersistence(auth, browserLocalPersistence).catch(() => {
-  // Fallback silently if browser restricts local storage persistence
-});
+export const auth: Auth = createAuthInstance();
+auth.useDeviceLanguage();
 export const authPopupRedirectResolver = browserPopupRedirectResolver;
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

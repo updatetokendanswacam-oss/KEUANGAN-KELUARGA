@@ -234,7 +234,7 @@ export const AuthOnboarding: React.FC = () => {
                 {signingIn ? (
                   <>
                     <Loader2 className="h-5 w-5 animate-spin shrink-0" />
-                    <span>Mengarahkan ke Google...</span>
+                    <span>Menghubungkan ke Google...</span>
                   </>
                 ) : (
                   <>
@@ -269,13 +269,13 @@ export const AuthOnboarding: React.FC = () => {
                   type="button"
                   disabled={signingIn}
                   onClick={() => signInWithGoogle(!preferRedirectByDefault)}
-                  className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition-colors min-h-[42px]"
+                  className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium text-slate-500 hover:text-teal-700 disabled:opacity-60 transition-colors"
                 >
-                  <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
+                  <ExternalLink className="h-3.5 w-3.5" />
                   <span>
                     {preferRedirectByDefault
-                      ? 'Alternatif: Masuk via Pop-up Google'
-                      : 'Alternatif: Alihkan langsung ke halaman Google'}
+                      ? 'Masuk lewat jendela pop-up Google'
+                      : 'Tidak terbuka? Alihkan langsung ke halaman Google'}
                   </span>
                 </button>
               )}

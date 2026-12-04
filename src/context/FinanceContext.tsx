@@ -124,14 +124,34 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // 1. Capture Google redirect result (mobile/PWA flow) + Auth state listener
   useEffect(() => {
     let mounted = true;
-    let redirectChecked = false;
+    const REDIRECT_FLAG = 'krt_google_redirect_pending';
+    let hadPendingRedirect = false;
+    try {
+      hadPendingRedirect = window.sessionStorage.getItem(REDIRECT_FLAG) === '1';
+      if (hadPendingRedirect) {
+        window.sessionStorage.removeItem(REDIRECT_FLAG);
+      }
+    } catch {
+      hadPendingRedirect = false;
+    }
+
+    // Only block initial render on getRedirectResult when we actually initiated a redirect;
+    // otherwise check in background so the login screen opens instantaneously.
+    let redirectSettled = !hadPendingRedirect;
     let authStateReceived = false;
 
     const finishLoadingIfReady = () => {
-      if (mounted && redirectChecked && authStateReceived) {
+      if (mounted && redirectSettled && authStateReceived) {
         setAuthLoading(false);
       }
     };
+
+    const redirectTimeoutId = hadPendingRedirect
+      ? window.setTimeout(() => {
+          redirectSettled = true;
+          finishLoadingIfReady();
+        }, 4000)
+      : undefined;
 
     getRedirectResult(auth, authPopupRedirectResolver)
       .then((result) => {
@@ -143,24 +163,21 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       .catch((error: { code?: string; message?: string }) => {
         if (!mounted || auth.currentUser) return;
         const code = error?.code || '';
-        const benignCodes = new Set([
-          'auth/popup-closed-by-user',
-          'auth/cancelled-popup-request',
-          'auth/no-auth-event',
-          'auth/missing-initial-state',
-        ]);
-        if (!code || benignCodes.has(code)) return;
-        setAuthErrorCode(code);
         if (code === 'auth/unauthorized-domain') {
+          setAuthErrorCode(code);
           setAuthError(
             `Domain "${window.location.hostname}" belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.`
           );
-        } else {
-          setAuthError(`Gagal menyelesaikan login Google (${code}). Silakan coba masuk kembali.`);
+        } else if (code === 'auth/network-request-failed') {
+          setAuthErrorCode(code);
+          setAuthError('Koneksi internet terputus saat masuk. Periksa jaringan Anda lalu coba lagi.');
         }
       })
       .finally(() => {
-        redirectChecked = true;
+        if (redirectTimeoutId !== undefined) {
+          window.clearTimeout(redirectTimeoutId);
+        }
+        redirectSettled = true;
         finishLoadingIfReady();
       });
 
@@ -502,6 +519,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const signInWithGoogle = useCallback(
     async (preferRedirect = false) => {
       if (signingIn) return;
+      if (auth.currentUser) return;
       setAuthError('');
       setAuthErrorCode('');
       setSigningIn(true);
@@ -521,20 +539,36 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const isSameOriginAuthDomain =
         typeof window !== 'undefined' && firebaseAuthDomain === window.location.hostname;
 
+      const startRedirectFlow = async () => {
+        try {
+          window.sessionStorage.setItem('krt_google_redirect_pending', '1');
+        } catch {
+          // Ignore restricted sessionStorage
+        }
+        await signInWithRedirect(auth, googleProvider, authPopupRedirectResolver);
+      };
+
       // Use redirect directly when explicitly chosen, or when running as standalone PWA with same-origin authDomain
       if (!isInIframe && (preferRedirect || (isStandalonePWA && isSameOriginAuthDomain))) {
         try {
-          await signInWithRedirect(auth, googleProvider, authPopupRedirectResolver);
+          await startRedirectFlow();
           return;
         } catch (error) {
+          try {
+            window.sessionStorage.removeItem('krt_google_redirect_pending');
+          } catch {
+            // Ignore
+          }
           const code = (error as { code?: string })?.code || '';
           setAuthErrorCode(code);
           if (code === 'auth/unauthorized-domain') {
             setAuthError(
               `Domain "${window.location.hostname}" belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.`
             );
+          } else if (code === 'auth/network-request-failed') {
+            setAuthError('Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.');
           } else {
-            setAuthError('Gagal mengarahkan ke halaman login Google. Coba lagi atau buka di Chrome/Safari.');
+            setAuthError('Tidak dapat membuka halaman Google. Silakan buka aplikasi di Chrome atau Safari lalu coba lagi.');
           }
           setSigningIn(false);
           return;
@@ -542,10 +576,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       // Synchronous popup directly inside click gesture: opens Google Sign-In reliably on mobile Chrome/Safari,
-      // desktop browsers, and Vercel without cross-origin third-party storage drops, with auto redirect fallback.
+      // desktop browsers, and Vercel without cross-origin third-party storage drops, with automatic redirect fallback.
       try {
-        await signInWithPopup(auth, googleProvider, authPopupRedirectResolver);
-        setSigningIn(false);
+        const result = await signInWithPopup(auth, googleProvider, authPopupRedirectResolver);
+        if (!result?.user) {
+          setSigningIn(false);
+        }
+        // When result.user is present, onAuthStateChanged transitions straight to the workspace and resets signingIn.
       } catch (error) {
         const code = (error as { code?: string })?.code || '';
         if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
@@ -558,12 +595,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           !isInIframe &&
           (code === 'auth/popup-blocked' ||
             code === 'auth/operation-not-supported-in-this-environment' ||
-            code === 'auth/internal-error')
+            code === 'auth/internal-error' ||
+            code === 'auth/web-storage-unsupported')
         ) {
           try {
-            await signInWithRedirect(auth, googleProvider, authPopupRedirectResolver);
+            await startRedirectFlow();
             return;
           } catch (redirectError) {
+            try {
+              window.sessionStorage.removeItem('krt_google_redirect_pending');
+            } catch {
+              // Ignore
+            }
             const redirectCode = (redirectError as { code?: string })?.code || code;
             setAuthErrorCode(redirectCode);
             if (redirectCode === 'auth/unauthorized-domain') {
@@ -572,7 +615,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
               );
             } else {
               setAuthError(
-                'Pop-up diblokir dan pengalihan gagal. Izinkan pop-up atau buka aplikasi di browser Chrome/Safari.'
+                'Browser memblokir jendela login Google. Izinkan pop-up atau buka aplikasi di Chrome/Safari.'
               );
             }
           }
@@ -586,7 +629,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           setAuthError('Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.');
         } else {
           setAuthErrorCode(code);
-          const msg = 'Gagal masuk dengan Google. Pastikan pop-up browser diizinkan atau gunakan tombol pengalihan langsung.';
+          const msg = 'Jendela login Google tidak dapat dibuka. Coba gunakan opsi alihkan langsung di bawah ini.';
           setAuthError(msg);
           notify('error', msg);
         }
