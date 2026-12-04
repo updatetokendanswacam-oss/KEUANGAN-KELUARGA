@@ -14,7 +14,7 @@ export const AuthOnboarding: React.FC = () => {
   const [householdName, setHouseholdName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [displayName, setDisplayName] = useState(
-    profile?.displayName || user?.displayName || ''
+    profile?.displayName || user?.displayName || user?.email?.split('@')[0] || ''
   );
   const [relation, setRelation] = useState<RelationType>('suami');
   const [initialAccountName, setInitialAccountName] = useState('Dompet Utama');
@@ -65,10 +65,30 @@ export const AuthOnboarding: React.FC = () => {
   };
 
   React.useEffect(() => {
-    if (!displayName && (profile?.displayName || user?.displayName)) {
-      setDisplayName(profile?.displayName || user?.displayName || '');
+    const fallbackName = profile?.displayName || user?.displayName || user?.email?.split('@')[0] || '';
+    if (!displayName && fallbackName) {
+      setDisplayName(fallbackName);
     }
-  }, [profile?.displayName, user?.displayName, displayName]);
+  }, [profile?.displayName, user?.displayName, user?.email, displayName]);
+
+  const formatOnboardingError = (err: unknown, fallback: string): string => {
+    if (!(err instanceof Error) || !err.message) return fallback;
+    try {
+      const parsed = JSON.parse(err.message) as { error?: string };
+      if (parsed?.error) {
+        if (parsed.error.includes('permission') || parsed.error.includes('PERMISSION_DENIED')) {
+          return 'Akses belum tersinkronisasi dengan server. Coba tekan tombol sekali lagi atau muat ulang halaman.';
+        }
+        if (parsed.error.includes('Quota exceeded')) {
+          return 'Kuota harian database tercapai. Silakan coba kembali besok.';
+        }
+        return 'Gagal menyimpan ke database cloud. Periksa koneksi internet Anda lalu coba lagi.';
+      }
+    } catch {
+      // Plain user-facing Error message
+    }
+    return err.message;
+  };
 
   if (!user) {
     return (
@@ -296,7 +316,7 @@ export const AuthOnboarding: React.FC = () => {
       });
       notify('success', 'Ruang keuangan keluarga berhasil dibuat.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat ruang keluarga.');
+      setErrorMsg(formatOnboardingError(err, 'Gagal membuat ruang keluarga.'));
     } finally {
       setSubmitting(false);
     }
@@ -324,7 +344,7 @@ export const AuthOnboarding: React.FC = () => {
       });
       notify('success', 'Berhasil bergabung ke ruang keuangan keluarga.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Kode undangan tidak valid atau gagal bergabung.');
+      setErrorMsg(formatOnboardingError(err, 'Kode undangan tidak valid atau gagal bergabung.'));
     } finally {
       setSubmitting(false);
     }

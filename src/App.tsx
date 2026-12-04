@@ -94,6 +94,7 @@ const AppWorkspace: React.FC = () => {
     profile,
     profileLoaded,
     household,
+    householdResolved,
     currentMember,
     dataLoading,
     offlineQueue,
@@ -141,7 +142,9 @@ const AppWorkspace: React.FC = () => {
     setTxModalOpen(true);
   };
 
-  const resolvingExistingHousehold = Boolean(user && (!profileLoaded || (profile?.householdId && !household && dataLoading)));
+  const resolvingExistingHousehold = Boolean(
+    user && (!profileLoaded || (profile?.householdId && !household && !householdResolved))
+  );
 
   if (authLoading || resolvingExistingHousehold) {
     return (

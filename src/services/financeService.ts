@@ -51,18 +51,22 @@ import {
 export async function ensureUserProfile(user: User): Promise<UserProfile> {
   const path = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
-  try {
+
+  const attempt = async (): Promise<UserProfile> => {
     const snap = await getDoc(ref);
     if (snap.exists()) {
       return snap.data() as UserProfile;
     }
+    const email = (user.email || '').slice(0, 160);
     const profile: Omit<UserProfile, 'createdAt' | 'updatedAt'> & {
       createdAt: ReturnType<typeof serverTimestamp>;
       updatedAt: ReturnType<typeof serverTimestamp>;
     } = {
       uid: user.uid,
-      displayName: sanitizeStr(user.displayName || user.email?.split('@')[0] || 'Pengguna', FIELD_LIMITS.DISPLAY_NAME),
-      email: sanitizeStr(user.email || '', 160),
+      displayName:
+        sanitizeStr(user.displayName || email.split('@')[0] || 'Pengguna', FIELD_LIMITS.DISPLAY_NAME) ||
+        'Pengguna',
+      email,
       photoURL: sanitizeStr(user.photoURL || '', 500),
       householdId: '',
       createdAt: serverTimestamp(),
@@ -76,8 +80,18 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
       photoURL: profile.photoURL,
       householdId: '',
     };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+  };
+
+  try {
+    await user.getIdToken();
+    return await attempt();
+  } catch (firstError) {
+    try {
+      await user.getIdToken(true);
+      return await attempt();
+    } catch {
+      handleFirestoreError(firstError, OperationType.WRITE, path);
+    }
   }
 }
 
@@ -95,6 +109,9 @@ export async function createHousehold(params: {
   const cleanDisplayName = sanitizeStr(params.displayName, FIELD_LIMITS.DISPLAY_NAME);
   if (!cleanName) throw new Error('Nama keluarga wajib diisi.');
   if (!cleanDisplayName) throw new Error('Nama tampilan wajib diisi.');
+
+  // Guarantee users/{uid} document exists before atomic batch.update
+  await ensureUserProfile(params.user);
 
   const batch = writeBatch(db);
   const householdRef = doc(db, 'households', householdId);
@@ -196,6 +213,10 @@ export async function joinHouseholdByInviteCode(params: {
   }
 
   const householdId = invite.householdId;
+
+  // Guarantee users/{uid} document exists before atomic batch.update
+  await ensureUserProfile(params.user);
+
   const batch = writeBatch(db);
   const memberRef = doc(db, 'households', householdId, 'members', params.user.uid);
   const householdRef = doc(db, 'households', householdId);

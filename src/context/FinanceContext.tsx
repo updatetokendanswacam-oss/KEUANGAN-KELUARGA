@@ -55,6 +55,7 @@ interface FinanceContextValue {
   profile: UserProfile | null;
   profileLoaded: boolean;
   household: Household | null;
+  householdResolved: boolean;
   members: HouseholdMember[];
   currentMember: HouseholdMember | null;
   accounts: Account[];
@@ -89,6 +90,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [household, setHousehold] = useState<Household | null>(null);
+  const [householdResolved, setHouseholdResolved] = useState(true);
   const [members, setMembers] = useState<HouseholdMember[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [rawTransactions, setRawTransactions] = useState<Transaction[]>([]);
@@ -139,14 +141,21 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       })
       .catch((error: { code?: string; message?: string }) => {
-        if (!mounted) return;
+        if (!mounted || auth.currentUser) return;
         const code = error?.code || '';
+        const benignCodes = new Set([
+          'auth/popup-closed-by-user',
+          'auth/cancelled-popup-request',
+          'auth/no-auth-event',
+          'auth/missing-initial-state',
+        ]);
+        if (!code || benignCodes.has(code)) return;
         setAuthErrorCode(code);
         if (code === 'auth/unauthorized-domain') {
           setAuthError(
             `Domain "${window.location.hostname}" belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.`
           );
-        } else if (code && code !== 'auth/popup-closed-by-user') {
+        } else {
           setAuthError(`Gagal menyelesaikan login Google (${code}). Silakan coba masuk kembali.`);
         }
       })
@@ -162,6 +171,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setProfile(null);
         setProfileLoaded(true);
         setHousehold(null);
+        setHouseholdResolved(true);
         setMembers([]);
         setAccounts([]);
         setRawTransactions([]);
@@ -173,14 +183,24 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         finishLoadingIfReady();
         return;
       }
+      setAuthError('');
+      setAuthErrorCode('');
+      setSigningIn(false);
       setProfileLoaded(false);
+      setHouseholdResolved(false);
       try {
         const ensured = await ensureUserProfile(firebaseUser);
         if (mounted) {
           setProfile(ensured);
+          if (!ensured.householdId) {
+            setHouseholdResolved(true);
+          }
         }
       } catch (err) {
         console.error('Failed ensuring profile:', err);
+        if (mounted) {
+          setHouseholdResolved(true);
+        }
       } finally {
         if (mounted) {
           setProfileLoaded(true);
@@ -196,24 +216,28 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, []);
 
-  // 2. Realtime user profile listener
+  // 2. Realtime user profile listener (attached after initial ensureUserProfile settles)
   useEffect(() => {
-    if (!user) return;
+    if (!user || !profileLoaded) return;
     const path = `users/${user.uid}`;
     const unsub = onSnapshot(
       doc(db, 'users', user.uid),
       (snap) => {
         if (snap.exists()) {
-          setProfile(snap.data() as UserProfile);
-          setProfileLoaded(true);
+          const nextProfile = snap.data() as UserProfile;
+          setProfile(nextProfile);
+          if (!nextProfile.householdId) {
+            setHouseholdResolved(true);
+          }
         }
       },
       (error) => {
+        if (error.code === 'unavailable' || error.code === 'cancelled') return;
         handleFirestoreError(error, OperationType.GET, path);
       }
     );
     return () => unsub();
-  }, [user]);
+  }, [user, profileLoaded]);
 
   const householdId = profile?.householdId || '';
 
@@ -230,6 +254,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     if (!user || !householdId) {
       setHousehold(null);
+      setHouseholdResolved(true);
       setMembers([]);
       setAccounts([]);
       setRawTransactions([]);
@@ -241,6 +266,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return;
     }
 
+    setHouseholdResolved(false);
     setDataLoading(true);
     let readyCount = 0;
     const markReady = () => {
@@ -252,15 +278,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       doc(db, 'households', householdId),
       (snap) => {
         setHousehold(snap.exists() ? (snap.data() as Household) : null);
+        setHouseholdResolved(true);
         markReady();
       },
       (error) => {
         // If user was removed from household, clear gracefully
         if (error.code === 'permission-denied') {
           setHousehold(null);
+          setHouseholdResolved(true);
           setDataLoading(false);
           return;
         }
+        if (error.code === 'unavailable' || error.code === 'cancelled') return;
         handleFirestoreError(error, OperationType.GET, `households/${householdId}`);
       }
     );
@@ -581,6 +610,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       profile,
       profileLoaded,
       household,
+      householdResolved,
       members,
       currentMember,
       accounts,
@@ -611,6 +641,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       profile,
       profileLoaded,
       household,
+      householdResolved,
       members,
       currentMember,
       accounts,
