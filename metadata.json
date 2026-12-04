@@ -1,0 +1,6 @@
+{
+  "name": "Keuangan Rumah Tangga",
+  "description": "Aplikasi PWA profesional untuk pencatatan pemasukan, pengeluaran, anggaran bulanan, tabungan, utang-piutang, rekening, dan laporan keuangan rumah tangga secara realtime.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,434 @@
+import React, { useState } from 'react';
+import { Home, KeyRound, LogOut, ShieldCheck, Users, Wallet } from 'lucide-react';
+import { useFinance } from '../context/FinanceContext';
+import { createHousehold, joinHouseholdByInviteCode } from '../services/financeService';
+import { RELATION_LABELS } from '../constants/categories';
+import { formatNumberID, parseRupiahInput } from '../lib/format';
+import type { RelationType } from '../types/finance';
+import { PWAInstallButton } from './PWAInstallButton';
+
+export const AuthOnboarding: React.FC = () => {
+  const { user, profile, signInWithGoogle, logout, notify } = useFinance();
+  const [mode, setMode] = useState<'create' | 'join'>('create');
+  const [householdName, setHouseholdName] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
+  const [displayName, setDisplayName] = useState(
+    profile?.displayName || user?.displayName || ''
+  );
+  const [relation, setRelation] = useState<RelationType>('suami');
+  const [initialAccountName, setInitialAccountName] = useState('Dompet Utama');
+  const [initialBalanceText, setInitialBalanceText] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  React.useEffect(() => {
+    if (!displayName && (profile?.displayName || user?.displayName)) {
+      setDisplayName(profile?.displayName || user?.displayName || '');
+    }
+  }, [profile?.displayName, user?.displayName, displayName]);
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <header className="w-full border-b border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
+            <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-white">
+                <Home className="h-5 w-5" />
+              </div>
+              <span className="text-base font-bold tracking-tight text-slate-900">
+                Keuangan Rumah Tangga
+              </span>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <PWAInstallButton compact />
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center px-4 py-12">
+          <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+            <div className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-8 lg:p-10">
+              <div>
+                <p className="text-xs font-semibold text-teal-700">
+                  Buku Kas Keluarga · Sinkronisasi Realtime
+                </p>
+                <h1 className="mt-3 text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-balance leading-tight">
+                  Kelola pemasukan dan pengeluaran rumah tangga dalam satu ruang bersama.
+                </h1>
+                <p className="mt-4 text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
+                  Catat transaksi harian, atur anggaran bulanan, pantau tabungan, kelola utang-piutang,
+                  dan cetak laporan keuangan keluarga. Semua perubahan tersimpan permanen di cloud dan
+                  langsung tampil di perangkat suami, istri, maupun anggota keluarga lainnya.
+                </p>
+              </div>
+
+              <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-5 border-t border-slate-100 pt-6">
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <Users className="h-4 w-4 text-teal-700 shrink-0" />
+                    <span>Akun Terpisah</span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                    Suami dan istri masuk dengan akun masing-masing dalam satu ruang keluarga.
+                  </p>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <Wallet className="h-4 w-4 text-teal-700 shrink-0" />
+                    <span>Saldo Akurat</span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                    Pembaruan saldo rekening dan transfer antar-dompet otomatis tanpa pencatatan ganda.
+                  </p>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <ShieldCheck className="h-4 w-4 text-teal-700 shrink-0" />
+                    <span>Siap PWA</span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                    Dapat diinstal di HP Android, iPhone, dan komputer dengan antrean offline aman.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 flex flex-col justify-center rounded-2xl border border-slate-200 bg-white p-8">
+              <h2 className="text-xl font-bold text-slate-900">Masuk ke Akun Keluarga</h2>
+              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                Gunakan akun Google Anda untuk mengakses atau membuat ruang keuangan rumah tangga yang aman.
+              </p>
+
+              <button
+                type="button"
+                onClick={signInWithGoogle}
+                className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-teal-700 px-5 py-3.5 text-sm font-semibold text-white hover:bg-teal-800 transition-colors min-h-[48px]"
+              >
+                <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.24-.92 2.29-1.96 2.99v2.48h3.17c1.86-1.71 2.93-4.23 2.93-7.21 0-.42-.04-.83-.23-1.24z"
+                  />
+                  <path
+                    fill="currentColor"
+                    opacity="0.85"
+                    d="M12.17 21.5c2.65 0 4.88-.88 6.51-2.38l-3.17-2.48c-.88.59-2 .94-3.34.94-2.57 0-4.74-1.73-5.52-4.06H3.38v2.56c1.62 3.22 4.95 5.42 8.79 5.42z"
+                  />
+                  <path
+                    fill="currentColor"
+                    opacity="0.7"
+                    d="M6.65 13.52a5.88 5.88 0 0 1 0-3.78V7.18H3.38a9.82 9.82 0 0 0 0 8.9l3.27-2.56z"
+                  />
+                  <path
+                    fill="currentColor"
+                    opacity="0.9"
+                    d="M12.17 5.68c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 2.74 14.81 1.76 12.17 1.76c-3.84 0-7.17 2.2-8.79 5.42l3.27 2.56c.78-2.33 2.95-4.06 5.52-4.06z"
+                  />
+                </svg>
+                <span>Masuk dengan Google</span>
+              </button>
+
+              <div className="mt-6 border-t border-slate-100 pt-5 text-xs text-slate-500 space-y-1.5">
+                <p>Data tersimpan permanen di Cloud Firestore dan terisolasi per keluarga.</p>
+                <p>Tidak ada kata sandi yang disimpan di database biasa.</p>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Signed in, but hasn't created or joined a Household yet
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setErrorMsg('');
+    if (!householdName.trim()) {
+      setErrorMsg('Masukkan nama keluarga, misalnya "Keluarga Budi & Sari".');
+      return;
+    }
+    if (!displayName.trim()) {
+      setErrorMsg('Masukkan nama Anda agar tercatat pada setiap transaksi.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await createHousehold({
+        user,
+        householdName,
+        displayName,
+        relation,
+        initialAccountName,
+        initialAccountBalance: parseRupiahInput(initialBalanceText),
+      });
+      notify('success', 'Ruang keuangan keluarga berhasil dibuat.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal membuat ruang keluarga.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setErrorMsg('');
+    if (!inviteCode.trim()) {
+      setErrorMsg('Masukkan kode undangan keluarga dari suami/istri Anda.');
+      return;
+    }
+    if (!displayName.trim()) {
+      setErrorMsg('Masukkan nama tampilan Anda.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await joinHouseholdByInviteCode({
+        user,
+        inviteCode,
+        displayName,
+        relation,
+      });
+      notify('success', 'Berhasil bergabung ke ruang keuangan keluarga.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Kode undangan tidak valid atau gagal bergabung.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <header className="w-full border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-white">
+              <Home className="h-5 w-5" />
+            </div>
+            <span className="text-base font-bold text-slate-900">Keuangan Rumah Tangga</span>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Keluar
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+          <p className="text-xs text-slate-500">
+            Masuk sebagai {user.email}
+          </p>
+          <h1 className="mt-1 text-2xl font-bold text-slate-900">
+            Siapkan Ruang Keuangan Keluarga
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Buat ruang keluarga baru jika Anda yang pertama mendaftar, atau gabung menggunakan kode undangan pasangan.
+          </p>
+
+          <div className="mt-6 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('create');
+                setErrorMsg('');
+              }}
+              className={`rounded-lg py-2.5 text-sm font-medium transition-colors ${
+                mode === 'create'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Buat Keluarga Baru
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('join');
+                setErrorMsg('');
+              }}
+              className={`rounded-lg py-2.5 text-sm font-medium transition-colors ${
+                mode === 'join'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Gabung Kode Undangan
+            </button>
+          </div>
+
+          {errorMsg && (
+            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+              {errorMsg}
+            </div>
+          )}
+
+          {mode === 'create' ? (
+            <form onSubmit={handleCreate} className="mt-5 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700">
+                  Nama Keluarga / Rumah Tangga
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={householdName}
+                  onChange={(e) => setHouseholdName(e.target.value)}
+                  placeholder="Contoh: Keluarga Hendra & Rina"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">
+                    Nama Anda
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={80}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Nama pencatat"
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">
+                    Peran dalam Keluarga
+                  </label>
+                  <select
+                    value={relation}
+                    onChange={(e) => setRelation(e.target.value as RelationType)}
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  >
+                    {(Object.keys(RELATION_LABELS) as RelationType[]).map((key) => (
+                      <option key={key} value={key}>
+                        {RELATION_LABELS[key]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-100 pt-4">
+                <p className="text-xs font-medium text-slate-500 mb-3">
+                  Sumber Dana Pertama (Opsional — dapat ditambah lagi nanti)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700">
+                      Nama Dompet / Rekening
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={initialAccountName}
+                      onChange={(e) => setInitialAccountName(e.target.value)}
+                      placeholder="Dompet Tunai / BCA"
+                      className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700">
+                      Saldo Awal (Rp)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={initialBalanceText}
+                      onChange={(e) => {
+                        const num = parseRupiahInput(e.target.value);
+                        setInitialBalanceText(num > 0 ? formatNumberID(num) : '');
+                      }}
+                      placeholder="0"
+                      className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm num-tabular text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full rounded-xl bg-teal-700 py-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 transition-colors min-h-[46px]"
+              >
+                {submitting ? 'Membuat Ruang Keluarga...' : 'Buat Ruang Keuangan Keluarga'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleJoin} className="mt-5 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700">
+                  Kode Undangan Keluarga
+                </label>
+                <div className="relative mt-1.5">
+                  <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input
+                    type="text"
+                    required
+                    maxLength={24}
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                    placeholder="KLRG-XXXX-XXXX"
+                    className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm font-mono uppercase tracking-wider text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">
+                    Nama Anda
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={80}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Nama pencatat"
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">
+                    Peran dalam Keluarga
+                  </label>
+                  <select
+                    value={relation}
+                    onChange={(e) => setRelation(e.target.value as RelationType)}
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  >
+                    {(Object.keys(RELATION_LABELS) as RelationType[]).map((key) => (
+                      <option key={key} value={key}>
+                        {RELATION_LABELS[key]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full rounded-xl bg-teal-700 py-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 transition-colors min-h-[46px]"
+              >
+                {submitting ? 'Memverifikasi Kode...' : 'Gabung ke Keluarga'}
+              </button>
+            </form>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};
