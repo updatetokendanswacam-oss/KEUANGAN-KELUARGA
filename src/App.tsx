@@ -5,7 +5,6 @@ import {
   BarChart3,
   CheckCircle2,
   HandCoins,
-  Home,
   LayoutDashboard,
   ListOrdered,
   LogOut,
@@ -144,9 +143,12 @@ const AppWorkspace: React.FC = () => {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center space-y-3">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-700 text-white">
-            <Home className="h-6 w-6" />
-          </div>
+          <img
+            src="/assets/aistudio/Keuangan_Rumah_Tangga_App_Icon_af97f48a.png"
+            alt="Logo Keuangan Rumah Tangga"
+            referrerPolicy="no-referrer"
+            className="mx-auto h-16 w-16 rounded-2xl object-contain shadow-xs"
+          />
           <p className="text-sm font-medium text-slate-600">Memuat Keuangan Rumah Tangga...</p>
         </div>
       </div>
@@ -163,10 +165,13 @@ const AppWorkspace: React.FC = () => {
     <div className="min-h-screen bg-slate-50 flex">
       {/* Desktop Left Sidebar */}
       <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 bg-white">
-        <div className="flex h-16 items-center gap-2.5 border-b border-slate-100 px-5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white">
-            <Home className="h-5 w-5" />
-          </div>
+        <div className="flex h-16 items-center gap-3 border-b border-slate-100 px-5">
+          <img
+            src="/assets/aistudio/Keuangan_Rumah_Tangga_App_Icon_af97f48a.png"
+            alt="Logo Keuangan Rumah Tangga"
+            referrerPolicy="no-referrer"
+            className="h-10 w-10 shrink-0 rounded-xl object-contain"
+          />
           <div className="min-w-0">
             <p className="text-sm font-bold text-slate-900 truncate leading-tight">
               Keuangan Keluarga
@@ -223,9 +228,12 @@ const AppWorkspace: React.FC = () => {
         <header className="no-print sticky top-0 z-30 h-14 lg:h-16 border-b border-slate-200 bg-white/95 backdrop-blur-md">
           <div className="mx-auto flex h-full max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex lg:hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-700 text-white">
-                <Home className="h-4 w-4" />
-              </div>
+              <img
+                src="/assets/aistudio/Keuangan_Rumah_Tangga_App_Icon_af97f48a.png"
+                alt="Logo Keuangan Rumah Tangga"
+                referrerPolicy="no-referrer"
+                className="lg:hidden h-9 w-9 shrink-0 rounded-lg object-contain"
+              />
               <div className="min-w-0">
                 <p className="text-sm sm:text-base font-bold text-slate-900 truncate">
                   {activeNav.label}

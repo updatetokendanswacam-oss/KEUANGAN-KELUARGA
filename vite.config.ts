@@ -13,11 +13,11 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'prompt',
         includeAssets: [
-          'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'assets/aistudio/Keuangan_Rumah_Tangga_App_Icon_af97f48a.png',
         ],
         manifest: {
           id: '/',
@@ -26,7 +26,7 @@ export default defineConfig(() => {
           description:
             'Aplikasi manajemen pemasukan, pengeluaran, anggaran bulanan, tabungan, utang-piutang, dan laporan keuangan keluarga secara realtime.',
           theme_color: '#0f766e',
-          background_color: '#f8fafc',
+          background_color: '#ffffff',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',

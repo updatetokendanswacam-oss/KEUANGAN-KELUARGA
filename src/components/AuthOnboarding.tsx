@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Home, KeyRound, LogOut, ShieldCheck, Users, Wallet } from 'lucide-react';
+import { KeyRound, LogOut, ShieldCheck, Users, Wallet } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { createHousehold, joinHouseholdByInviteCode } from '../services/financeService';
 import { RELATION_LABELS } from '../constants/categories';
@@ -33,9 +33,12 @@ export const AuthOnboarding: React.FC = () => {
         <header className="w-full border-b border-slate-200 bg-white">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
             <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-white">
-                <Home className="h-5 w-5" />
-              </div>
+              <img
+                src="/assets/aistudio/Keuangan_Rumah_Tangga_App_Icon_af97f48a.png"
+                alt="Logo Keuangan Rumah Tangga"
+                referrerPolicy="no-referrer"
+                className="h-10 w-10 rounded-xl object-contain"
+              />
               <span className="text-base font-bold tracking-tight text-slate-900">
                 Keuangan Rumah Tangga
               </span>
@@ -204,9 +207,12 @@ export const AuthOnboarding: React.FC = () => {
       <header className="w-full border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-700 text-white">
-              <Home className="h-5 w-5" />
-            </div>
+            <img
+              src="/assets/aistudio/Keuangan_Rumah_Tangga_App_Icon_af97f48a.png"
+              alt="Logo Keuangan Rumah Tangga"
+              referrerPolicy="no-referrer"
+              className="h-10 w-10 rounded-xl object-contain"
+            />
             <span className="text-base font-bold text-slate-900">Keuangan Rumah Tangga</span>
           </div>
           <button
