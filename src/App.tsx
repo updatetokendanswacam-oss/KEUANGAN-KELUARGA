@@ -91,6 +91,8 @@ const AppWorkspace: React.FC = () => {
   const {
     user,
     authLoading,
+    profile,
+    profileLoaded,
     household,
     currentMember,
     dataLoading,
@@ -139,7 +141,9 @@ const AppWorkspace: React.FC = () => {
     setTxModalOpen(true);
   };
 
-  if (authLoading) {
+  const resolvingExistingHousehold = Boolean(user && (!profileLoaded || (profile?.householdId && !household && dataLoading)));
+
+  if (authLoading || resolvingExistingHousehold) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center space-y-3">

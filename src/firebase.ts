@@ -1,5 +1,11 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+} from 'firebase/auth';
 import {
   doc,
   getDocFromServer,
@@ -44,6 +50,10 @@ function createFirestoreInstance(): Firestore {
 
 export const db: Firestore = createFirestoreInstance();
 export const auth = getAuth(app);
+setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Fallback silently if browser restricts local storage persistence
+});
+export const authPopupRedirectResolver = browserPopupRedirectResolver;
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { KeyRound, LogOut, ShieldCheck, Users, Wallet } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertCircle, ExternalLink, KeyRound, Loader2, LogOut, ShieldCheck, Users, Wallet } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { createHousehold, joinHouseholdByInviteCode } from '../services/financeService';
 import { RELATION_LABELS } from '../constants/categories';
@@ -8,7 +8,7 @@ import type { RelationType } from '../types/finance';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const AuthOnboarding: React.FC = () => {
-  const { user, profile, signInWithGoogle, logout, notify } = useFinance();
+  const { user, profile, signingIn, authError, clearAuthError, signInWithGoogle, logout, notify } = useFinance();
   const [mode, setMode] = useState<'create' | 'join'>('create');
   const [householdName, setHouseholdName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
@@ -20,6 +20,22 @@ export const AuthOnboarding: React.FC = () => {
   const [initialBalanceText, setInitialBalanceText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const { isInAppBrowser, isInIframe, isMobile } = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return { isInAppBrowser: false, isInIframe: false, isMobile: false };
+    }
+    const ua = navigator.userAgent || '';
+    const webview = /FBAN|FBAV|Instagram|Line\/|TikTok|WhatsApp|wv\)/i.test(ua);
+    const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    let iframe = false;
+    try {
+      iframe = window.self !== window.top;
+    } catch {
+      iframe = true;
+    }
+    return { isInAppBrowser: webview, isInIframe: iframe, isMobile: mobile };
+  }, []);
 
   React.useEffect(() => {
     if (!displayName && (profile?.displayName || user?.displayName)) {
@@ -103,34 +119,87 @@ export const AuthOnboarding: React.FC = () => {
                 Gunakan akun Google Anda untuk mengakses atau membuat ruang keuangan rumah tangga yang aman.
               </p>
 
+              {isInAppBrowser && (
+                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 leading-relaxed">
+                  <p className="font-semibold">Buka di Browser Chrome / Safari</p>
+                  <p className="mt-1">
+                    Anda membuka tautan dari browser dalam aplikasi (seperti WhatsApp/Instagram). Google
+                    memblokir login di browser bawaan aplikasi. Ketuk ikon menu <strong>⋮</strong> lalu
+                    pilih <strong>Buka di Chrome / Safari</strong>.
+                  </p>
+                </div>
+              )}
+
+              {authError && (
+                <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900 leading-relaxed">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-700 mt-0.5" />
+                  <div className="flex-1">
+                    <p>{authError}</p>
+                    <button
+                      type="button"
+                      onClick={clearAuthError}
+                      className="mt-1 font-semibold underline"
+                    >
+                      Tutup pesan
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <button
                 type="button"
-                onClick={signInWithGoogle}
-                className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-teal-700 px-5 py-3.5 text-sm font-semibold text-white hover:bg-teal-800 transition-colors min-h-[48px]"
+                disabled={signingIn}
+                onClick={() => signInWithGoogle(isMobile && !isInIframe)}
+                className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-teal-700 px-5 py-3.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-70 transition-colors min-h-[48px]"
               >
-                <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.24-.92 2.29-1.96 2.99v2.48h3.17c1.86-1.71 2.93-4.23 2.93-7.21 0-.42-.04-.83-.23-1.24z"
-                  />
-                  <path
-                    fill="currentColor"
-                    opacity="0.85"
-                    d="M12.17 21.5c2.65 0 4.88-.88 6.51-2.38l-3.17-2.48c-.88.59-2 .94-3.34.94-2.57 0-4.74-1.73-5.52-4.06H3.38v2.56c1.62 3.22 4.95 5.42 8.79 5.42z"
-                  />
-                  <path
-                    fill="currentColor"
-                    opacity="0.7"
-                    d="M6.65 13.52a5.88 5.88 0 0 1 0-3.78V7.18H3.38a9.82 9.82 0 0 0 0 8.9l3.27-2.56z"
-                  />
-                  <path
-                    fill="currentColor"
-                    opacity="0.9"
-                    d="M12.17 5.68c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 2.74 14.81 1.76 12.17 1.76c-3.84 0-7.17 2.2-8.79 5.42l3.27 2.56c.78-2.33 2.95-4.06 5.52-4.06z"
-                  />
-                </svg>
-                <span>Masuk dengan Google</span>
+                {signingIn ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin shrink-0" />
+                    <span>Mengarahkan ke Google...</span>
+                  </>
+                ) : (
+                  <>
+                    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.24-.92 2.29-1.96 2.99v2.48h3.17c1.86-1.71 2.93-4.23 2.93-7.21 0-.42-.04-.83-.23-1.24z"
+                      />
+                      <path
+                        fill="currentColor"
+                        opacity="0.85"
+                        d="M12.17 21.5c2.65 0 4.88-.88 6.51-2.38l-3.17-2.48c-.88.59-2 .94-3.34.94-2.57 0-4.74-1.73-5.52-4.06H3.38v2.56c1.62 3.22 4.95 5.42 8.79 5.42z"
+                      />
+                      <path
+                        fill="currentColor"
+                        opacity="0.7"
+                        d="M6.65 13.52a5.88 5.88 0 0 1 0-3.78V7.18H3.38a9.82 9.82 0 0 0 0 8.9l3.27-2.56z"
+                      />
+                      <path
+                        fill="currentColor"
+                        opacity="0.9"
+                        d="M12.17 5.68c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 2.74 14.81 1.76 12.17 1.76c-3.84 0-7.17 2.2-8.79 5.42l3.27 2.56c.78-2.33 2.95-4.06 5.52-4.06z"
+                      />
+                    </svg>
+                    <span>Masuk dengan Google</span>
+                  </>
+                )}
               </button>
+
+              {!isInIframe && (
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => signInWithGoogle(!isMobile)}
+                  className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition-colors min-h-[42px]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
+                  <span>
+                    {isMobile
+                      ? 'Alternatif: Masuk via Pop-up Google'
+                      : 'Alternatif: Alihkan langsung ke halaman Google'}
+                  </span>
+                </button>
+              )}
 
               <div className="mt-6 border-t border-slate-100 pt-5 text-xs text-slate-500 space-y-1.5">
                 <p>Data tersimpan permanen di Cloud Firestore dan terisolasi per keluarga.</p>

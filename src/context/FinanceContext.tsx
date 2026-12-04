@@ -1,7 +1,21 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import {
+  auth,
+  authPopupRedirectResolver,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+} from '../firebase';
 import {
   ensureUserProfile,
   replayOfflineTransaction,
@@ -34,7 +48,10 @@ interface ToastMessage {
 interface FinanceContextValue {
   user: User | null;
   authLoading: boolean;
+  signingIn: boolean;
+  authError: string;
   profile: UserProfile | null;
+  profileLoaded: boolean;
   household: Household | null;
   members: HouseholdMember[];
   currentMember: HouseholdMember | null;
@@ -49,7 +66,8 @@ interface FinanceContextValue {
   offlineQueue: OfflineTransactionPayload[];
   isSyncingOffline: boolean;
   toasts: ToastMessage[];
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: (preferRedirect?: boolean) => Promise<void>;
+  clearAuthError: () => void;
   logout: () => Promise<void>;
   notify: (type: 'success' | 'error' | 'warning', text: string) => void;
   dismissToast: (id: string) => void;
@@ -63,7 +81,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const isOnline = useOnlineStatus();
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [household, setHousehold] = useState<Household | null>(null);
   const [members, setMembers] = useState<HouseholdMember[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -90,12 +111,48 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // 1. Auth state listener
+  const clearAuthError = useCallback(() => setAuthError(''), []);
+
+  // 1. Capture Google redirect result (mobile/PWA flow) + Auth state listener
   useEffect(() => {
+    let mounted = true;
+    let redirectChecked = false;
+    let authStateReceived = false;
+
+    const finishLoadingIfReady = () => {
+      if (mounted && redirectChecked && authStateReceived) {
+        setAuthLoading(false);
+      }
+    };
+
+    getRedirectResult(auth, authPopupRedirectResolver)
+      .then((result) => {
+        if (mounted && result?.user) {
+          setAuthError('');
+        }
+      })
+      .catch((error: { code?: string; message?: string }) => {
+        if (!mounted) return;
+        const code = error?.code || '';
+        if (code === 'auth/unauthorized-domain') {
+          setAuthError(
+            `Domain "${window.location.hostname}" belum diizinkan di Firebase Authentication. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains.`
+          );
+        } else if (code && code !== 'auth/popup-closed-by-user') {
+          setAuthError(`Gagal menyelesaikan login Google (${code}). Silakan coba masuk kembali.`);
+        }
+      })
+      .finally(() => {
+        redirectChecked = true;
+        finishLoadingIfReady();
+      });
+
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!mounted) return;
       setUser(firebaseUser);
       if (!firebaseUser) {
         setProfile(null);
+        setProfileLoaded(true);
         setHousehold(null);
         setMembers([]);
         setAccounts([]);
@@ -104,18 +161,31 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setSavings([]);
         setDebts([]);
         setCustomCategories([]);
-        setAuthLoading(false);
+        authStateReceived = true;
+        finishLoadingIfReady();
         return;
       }
+      setProfileLoaded(false);
       try {
-        await ensureUserProfile(firebaseUser);
+        const ensured = await ensureUserProfile(firebaseUser);
+        if (mounted) {
+          setProfile(ensured);
+        }
       } catch (err) {
         console.error('Failed ensuring profile:', err);
       } finally {
-        setAuthLoading(false);
+        if (mounted) {
+          setProfileLoaded(true);
+          authStateReceived = true;
+          finishLoadingIfReady();
+        }
       }
     });
-    return () => unsub();
+
+    return () => {
+      mounted = false;
+      unsub();
+    };
   }, []);
 
   // 2. Realtime user profile listener
@@ -127,6 +197,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       (snap) => {
         if (snap.exists()) {
           setProfile(snap.data() as UserProfile);
+          setProfileLoaded(true);
         }
       },
       (error) => {
@@ -391,15 +462,85 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [members, user]
   );
 
-  const signInWithGoogle = useCallback(async () => {
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (error) {
-      const code = (error as { code?: string })?.code;
-      if (code === 'auth/popup-closed-by-user') return;
-      notify('error', 'Gagal masuk dengan Google. Pastikan pop-up browser diizinkan.');
-    }
-  }, [notify]);
+  const signInWithGoogle = useCallback(
+    async (preferRedirect = false) => {
+      if (signingIn) return;
+      setAuthError('');
+      setSigningIn(true);
+
+      const isInIframe = (() => {
+        try {
+          return window.self !== window.top;
+        } catch {
+          return true;
+        }
+      })();
+
+      const isStandalonePWA =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+
+      // Explicit redirect or installed standalone PWA on top-level window goes directly to Google
+      if (!isInIframe && (preferRedirect || isStandalonePWA)) {
+        try {
+          await signInWithRedirect(auth, googleProvider, authPopupRedirectResolver);
+          return;
+        } catch (error) {
+          const code = (error as { code?: string })?.code || '';
+          if (code === 'auth/unauthorized-domain') {
+            setAuthError(
+              `Domain "${window.location.hostname}" belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.`
+            );
+          } else {
+            setAuthError('Gagal mengarahkan ke halaman login Google. Coba lagi atau buka di Chrome/Safari.');
+          }
+          setSigningIn(false);
+          return;
+        }
+      }
+
+      // Synchronous popup call directly inside user gesture (works on Android Chrome, iOS Safari, Desktop & AI Studio iframe)
+      try {
+        await signInWithPopup(auth, googleProvider, authPopupRedirectResolver);
+        setSigningIn(false);
+      } catch (error) {
+        const code = (error as { code?: string })?.code || '';
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          setSigningIn(false);
+          return;
+        }
+
+        // If mobile/desktop browser blocked the popup and we are top-level, seamlessly redirect to Google
+        if (
+          !isInIframe &&
+          (code === 'auth/popup-blocked' ||
+            code === 'auth/operation-not-supported-in-this-environment' ||
+            code === 'auth/internal-error')
+        ) {
+          try {
+            await signInWithRedirect(auth, googleProvider, authPopupRedirectResolver);
+            return;
+          } catch {
+            setAuthError(
+              'Pop-up diblokir dan pengalihan gagal. Izinkan pop-up atau buka aplikasi di browser Chrome/Safari.'
+            );
+          }
+        } else if (code === 'auth/unauthorized-domain') {
+          setAuthError(
+            `Domain "${window.location.hostname}" belum diizinkan di Firebase Authentication. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains.`
+          );
+        } else if (code === 'auth/network-request-failed') {
+          setAuthError('Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.');
+        } else {
+          const msg = 'Gagal masuk dengan Google. Pastikan pop-up browser diizinkan atau gunakan tombol pengalihan langsung.';
+          setAuthError(msg);
+          notify('error', msg);
+        }
+        setSigningIn(false);
+      }
+    },
+    [signingIn, notify]
+  );
 
   const logout = useCallback(async () => {
     await signOut(auth);
@@ -409,7 +550,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     () => ({
       user,
       authLoading,
+      signingIn,
+      authError,
       profile,
+      profileLoaded,
       household,
       members,
       currentMember,
@@ -425,6 +569,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isSyncingOffline,
       toasts,
       signInWithGoogle,
+      clearAuthError,
       logout,
       notify,
       dismissToast,
@@ -434,7 +579,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [
       user,
       authLoading,
+      signingIn,
+      authError,
       profile,
+      profileLoaded,
       household,
       members,
       currentMember,
@@ -450,6 +598,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isSyncingOffline,
       toasts,
       signInWithGoogle,
+      clearAuthError,
       logout,
       notify,
       dismissToast,
