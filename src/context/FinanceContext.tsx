@@ -12,6 +12,7 @@ import {
   auth,
   authPopupRedirectResolver,
   db,
+  firebaseAuthDomain,
   googleProvider,
   handleFirestoreError,
   OperationType,
@@ -50,6 +51,7 @@ interface FinanceContextValue {
   authLoading: boolean;
   signingIn: boolean;
   authError: string;
+  authErrorCode: string;
   profile: UserProfile | null;
   profileLoaded: boolean;
   household: Household | null;
@@ -83,6 +85,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [authLoading, setAuthLoading] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authErrorCode, setAuthErrorCode] = useState('');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [household, setHousehold] = useState<Household | null>(null);
@@ -111,7 +114,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const clearAuthError = useCallback(() => setAuthError(''), []);
+  const clearAuthError = useCallback(() => {
+    setAuthError('');
+    setAuthErrorCode('');
+  }, []);
 
   // 1. Capture Google redirect result (mobile/PWA flow) + Auth state listener
   useEffect(() => {
@@ -129,14 +135,16 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       .then((result) => {
         if (mounted && result?.user) {
           setAuthError('');
+          setAuthErrorCode('');
         }
       })
       .catch((error: { code?: string; message?: string }) => {
         if (!mounted) return;
         const code = error?.code || '';
+        setAuthErrorCode(code);
         if (code === 'auth/unauthorized-domain') {
           setAuthError(
-            `Domain "${window.location.hostname}" belum diizinkan di Firebase Authentication. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains.`
+            `Domain "${window.location.hostname}" belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.`
           );
         } else if (code && code !== 'auth/popup-closed-by-user') {
           setAuthError(`Gagal menyelesaikan login Google (${code}). Silakan coba masuk kembali.`);
@@ -466,6 +474,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     async (preferRedirect = false) => {
       if (signingIn) return;
       setAuthError('');
+      setAuthErrorCode('');
       setSigningIn(true);
 
       const isInIframe = (() => {
@@ -480,13 +489,17 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         window.matchMedia('(display-mode: standalone)').matches ||
         (window.navigator as unknown as { standalone?: boolean }).standalone === true;
 
-      // Explicit redirect or installed standalone PWA on top-level window goes directly to Google
-      if (!isInIframe && (preferRedirect || isStandalonePWA)) {
+      const isSameOriginAuthDomain =
+        typeof window !== 'undefined' && firebaseAuthDomain === window.location.hostname;
+
+      // Use redirect directly when explicitly chosen, or when running as standalone PWA with same-origin authDomain
+      if (!isInIframe && (preferRedirect || (isStandalonePWA && isSameOriginAuthDomain))) {
         try {
           await signInWithRedirect(auth, googleProvider, authPopupRedirectResolver);
           return;
         } catch (error) {
           const code = (error as { code?: string })?.code || '';
+          setAuthErrorCode(code);
           if (code === 'auth/unauthorized-domain') {
             setAuthError(
               `Domain "${window.location.hostname}" belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.`
@@ -499,7 +512,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       }
 
-      // Synchronous popup call directly inside user gesture (works on Android Chrome, iOS Safari, Desktop & AI Studio iframe)
+      // Synchronous popup directly inside click gesture: opens Google Sign-In reliably on mobile Chrome/Safari,
+      // desktop browsers, and Vercel without cross-origin third-party storage drops, with auto redirect fallback.
       try {
         await signInWithPopup(auth, googleProvider, authPopupRedirectResolver);
         setSigningIn(false);
@@ -510,7 +524,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           return;
         }
 
-        // If mobile/desktop browser blocked the popup and we are top-level, seamlessly redirect to Google
+        // If browser blocked popup on top-level window, seamlessly redirect to Google
         if (
           !isInIframe &&
           (code === 'auth/popup-blocked' ||
@@ -520,18 +534,29 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           try {
             await signInWithRedirect(auth, googleProvider, authPopupRedirectResolver);
             return;
-          } catch {
-            setAuthError(
-              'Pop-up diblokir dan pengalihan gagal. Izinkan pop-up atau buka aplikasi di browser Chrome/Safari.'
-            );
+          } catch (redirectError) {
+            const redirectCode = (redirectError as { code?: string })?.code || code;
+            setAuthErrorCode(redirectCode);
+            if (redirectCode === 'auth/unauthorized-domain') {
+              setAuthError(
+                `Domain "${window.location.hostname}" belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.`
+              );
+            } else {
+              setAuthError(
+                'Pop-up diblokir dan pengalihan gagal. Izinkan pop-up atau buka aplikasi di browser Chrome/Safari.'
+              );
+            }
           }
         } else if (code === 'auth/unauthorized-domain') {
+          setAuthErrorCode(code);
           setAuthError(
-            `Domain "${window.location.hostname}" belum diizinkan di Firebase Authentication. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains.`
+            `Domain "${window.location.hostname}" belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.`
           );
         } else if (code === 'auth/network-request-failed') {
+          setAuthErrorCode(code);
           setAuthError('Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.');
         } else {
+          setAuthErrorCode(code);
           const msg = 'Gagal masuk dengan Google. Pastikan pop-up browser diizinkan atau gunakan tombol pengalihan langsung.';
           setAuthError(msg);
           notify('error', msg);
@@ -552,6 +577,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       authLoading,
       signingIn,
       authError,
+      authErrorCode,
       profile,
       profileLoaded,
       household,
@@ -581,6 +607,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       authLoading,
       signingIn,
       authError,
+      authErrorCode,
       profile,
       profileLoaded,
       household,

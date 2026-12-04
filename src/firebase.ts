@@ -27,6 +27,9 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID || rawConfig.appId,
 };
 
+export const firebaseProjectId = firebaseConfig.projectId;
+export const firebaseAuthDomain = firebaseConfig.authDomain;
+
 const databaseId =
   import.meta.env.VITE_FIREBASE_DATABASE_ID || rawConfig.firestoreDatabaseId;
 

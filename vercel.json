@@ -5,6 +5,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/__/auth/:path*",
+      "destination": "https://gen-lang-client-0520026727.firebaseapp.com/__/auth/:path*"
+    },
+    {
+      "source": "/__/firebase/init.json",
+      "destination": "https://gen-lang-client-0520026727.firebaseapp.com/__/firebase/init.json"
+    },
+    {
       "source": "/((?!assets/|__/|sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|pwa-.*\\.png|apple-touch-icon\\.png|icon\\.svg|favicon\\.ico).*)",
       "destination": "/index.html"
     }

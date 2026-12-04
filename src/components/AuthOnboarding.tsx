@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, ExternalLink, KeyRound, Loader2, LogOut, ShieldCheck, Users, Wallet } from 'lucide-react';
+import { AlertCircle, Check, Copy, ExternalLink, KeyRound, Loader2, LogOut, ShieldCheck, Users, Wallet } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { firebaseAuthDomain, firebaseProjectId } from '../firebase';
 import { createHousehold, joinHouseholdByInviteCode } from '../services/financeService';
 import { RELATION_LABELS } from '../constants/categories';
 import { formatNumberID, parseRupiahInput } from '../lib/format';
@@ -8,7 +9,7 @@ import type { RelationType } from '../types/finance';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const AuthOnboarding: React.FC = () => {
-  const { user, profile, signingIn, authError, clearAuthError, signInWithGoogle, logout, notify } = useFinance();
+  const { user, profile, signingIn, authError, authErrorCode, clearAuthError, signInWithGoogle, logout, notify } = useFinance();
   const [mode, setMode] = useState<'create' | 'join'>('create');
   const [householdName, setHouseholdName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
@@ -20,10 +21,17 @@ export const AuthOnboarding: React.FC = () => {
   const [initialBalanceText, setInitialBalanceText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [copiedDomain, setCopiedDomain] = useState(false);
 
-  const { isInAppBrowser, isInIframe, isMobile } = useMemo(() => {
+  const { isInAppBrowser, isInIframe, currentHostname, preferRedirectByDefault } = useMemo(() => {
     if (typeof window === 'undefined') {
-      return { isInAppBrowser: false, isInIframe: false, isMobile: false };
+      return {
+        isInAppBrowser: false,
+        isInIframe: false,
+        isMobile: false,
+        currentHostname: '',
+        preferRedirectByDefault: false,
+      };
     }
     const ua = navigator.userAgent || '';
     const webview = /FBAN|FBAV|Instagram|Line\/|TikTok|WhatsApp|wv\)/i.test(ua);
@@ -34,8 +42,27 @@ export const AuthOnboarding: React.FC = () => {
     } catch {
       iframe = true;
     }
-    return { isInAppBrowser: webview, isInIframe: iframe, isMobile: mobile };
+    const hostname = window.location.hostname;
+    const sameOriginAuth = firebaseAuthDomain === hostname;
+    return {
+      isInAppBrowser: webview,
+      isInIframe: iframe,
+      isMobile: mobile,
+      currentHostname: hostname,
+      preferRedirectByDefault: sameOriginAuth && mobile && !iframe,
+    };
   }, []);
+
+  const handleCopyHostname = async () => {
+    if (!currentHostname) return;
+    try {
+      await navigator.clipboard.writeText(currentHostname);
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 2500);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   React.useEffect(() => {
     if (!displayName && (profile?.displayName || user?.displayName)) {
@@ -133,12 +160,44 @@ export const AuthOnboarding: React.FC = () => {
               {authError && (
                 <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900 leading-relaxed">
                   <AlertCircle className="h-4 w-4 shrink-0 text-rose-700 mt-0.5" />
-                  <div className="flex-1">
+                  <div className="flex-1 space-y-2">
                     <p>{authError}</p>
+                    {authErrorCode === 'auth/unauthorized-domain' && currentHostname && (
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={handleCopyHostname}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-900 hover:bg-rose-100/60"
+                        >
+                          {copiedDomain ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-700" />
+                              <span>Tersalin</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Salin {currentHostname}</span>
+                            </>
+                          )}
+                        </button>
+                        {firebaseProjectId && (
+                          <a
+                            href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/settings`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-800"
+                          >
+                            <span>Buka Firebase Console</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={clearAuthError}
-                      className="mt-1 font-semibold underline"
+                      className="block font-semibold underline"
                     >
                       Tutup pesan
                     </button>
@@ -149,7 +208,7 @@ export const AuthOnboarding: React.FC = () => {
               <button
                 type="button"
                 disabled={signingIn}
-                onClick={() => signInWithGoogle(isMobile && !isInIframe)}
+                onClick={() => signInWithGoogle(preferRedirectByDefault)}
                 className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-teal-700 px-5 py-3.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-70 transition-colors min-h-[48px]"
               >
                 {signingIn ? (
@@ -189,12 +248,12 @@ export const AuthOnboarding: React.FC = () => {
                 <button
                   type="button"
                   disabled={signingIn}
-                  onClick={() => signInWithGoogle(!isMobile)}
+                  onClick={() => signInWithGoogle(!preferRedirectByDefault)}
                   className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition-colors min-h-[42px]"
                 >
                   <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
                   <span>
-                    {isMobile
+                    {preferRedirectByDefault
                       ? 'Alternatif: Masuk via Pop-up Google'
                       : 'Alternatif: Alihkan langsung ke halaman Google'}
                   </span>
