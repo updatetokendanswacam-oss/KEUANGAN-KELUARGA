@@ -89,6 +89,17 @@ export const authPopupRedirectResolver = browserPopupRedirectResolver;
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+export function createGoogleProvider(loginHint?: string): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  const cleanHint = (loginHint || '').trim().toLowerCase();
+  const params: Record<string, string> = { prompt: 'select_account' };
+  if (cleanHint && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanHint)) {
+    params.login_hint = cleanHint;
+  }
+  provider.setCustomParameters(params);
+  return provider;
+}
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',

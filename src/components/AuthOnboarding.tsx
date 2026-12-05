@@ -348,7 +348,10 @@ export const AuthOnboarding: React.FC = () => {
                       autoComplete="email"
                       inputMode="email"
                       value={emailInput}
-                      onChange={(e) => setEmailInput(e.target.value)}
+                      onChange={(e) => {
+                        setEmailInput(e.target.value);
+                        if (authError) clearAuthError();
+                      }}
                       placeholder="nama@gmail.com"
                       className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
                     />
@@ -389,7 +392,10 @@ export const AuthOnboarding: React.FC = () => {
                       minLength={6}
                       autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
                       value={passwordInput}
-                      onChange={(e) => setPasswordInput(e.target.value)}
+                      onChange={(e) => {
+                        setPasswordInput(e.target.value);
+                        if (authError) clearAuthError();
+                      }}
                       placeholder={authTab === 'register' ? 'Minimal 6 karakter' : 'Masukkan kata sandi'}
                       className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-10 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
                     />
@@ -435,7 +441,7 @@ export const AuthOnboarding: React.FC = () => {
               <button
                 type="button"
                 disabled={signingIn}
-                onClick={() => signInWithGoogle(preferRedirectByDefault)}
+                onClick={() => signInWithGoogle(preferRedirectByDefault, emailInput)}
                 className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-70 transition-colors min-h-[44px]"
               >
                 <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -458,6 +464,22 @@ export const AuthOnboarding: React.FC = () => {
                 </svg>
                 <span>Lanjutkan dengan Google</span>
               </button>
+
+              {!isInIframe && (
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => signInWithGoogle(!preferRedirectByDefault, emailInput)}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-medium text-slate-500 hover:text-teal-700 disabled:opacity-60 transition-colors"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  <span>
+                    {preferRedirectByDefault
+                      ? 'Masuk lewat pop-up Google'
+                      : 'Alihkan langsung ke halaman Google'}
+                  </span>
+                </button>
+              )}
 
               <div className="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500 space-y-1">
                 <p>Data tersimpan permanen di Cloud Firestore dan terisolasi per keluarga.</p>
