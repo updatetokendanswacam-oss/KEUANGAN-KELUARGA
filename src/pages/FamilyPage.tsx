@@ -14,6 +14,7 @@ import { useFinance } from '../context/FinanceContext';
 import { EXPENSE_CATEGORY_GROUPS, RELATION_LABELS } from '../constants/categories';
 import {
   createCustomCategory,
+  createHousehold,
   deleteCustomCategory,
   leaveHousehold,
   removeMemberFromHousehold,
@@ -52,6 +53,31 @@ export const FamilyPage: React.FC = () => {
   const [newCatGroup, setNewCatGroup] = useState(EXPENSE_CATEGORY_GROUPS[0].group);
   const [newCatName, setNewCatName] = useState('');
   const [addingCat, setAddingCat] = useState(false);
+  const [newHhName, setNewHhName] = useState('');
+  const [creatingHh, setCreatingHh] = useState(false);
+
+  const handleCreateNewHousehold = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (creatingHh || !newHhName.trim() || !user) return;
+    setCreatingHh(true);
+    try {
+      await createHousehold({
+        user,
+        householdName: newHhName.trim(),
+        displayName: currentMember?.displayName || user.displayName || 'Anggota',
+        relation: currentMember?.relation || 'suami',
+        initialAccountName: 'Dompet Utama',
+        initialAccountBalance: 0,
+      });
+      notify('success', 'Ruang keuangan keluarga baru berhasil dibuat.');
+      setNewHhName('');
+      window.location.reload();
+    } catch (err) {
+      notify('error', formatAppError(err, 'Gagal membuat ruang keluarga baru.'));
+    } finally {
+      setCreatingHh(false);
+    }
+  };
 
   React.useEffect(() => {
     if (household?.name) setHhName(household.name);
@@ -345,6 +371,35 @@ export const FamilyPage: React.FC = () => {
             </div>
           </form>
         </div>
+      </div>
+
+      {/* Ruang Keuangan Keluarga Baru */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900">Ruang Keuangan Keluarga Baru</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Buat ruang keuangan keluarga baru yang terpisah dengan rekening dan catatan tersendiri.
+          </p>
+        </div>
+        <form onSubmit={handleCreateNewHousehold} className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            required
+            maxLength={100}
+            value={newHhName}
+            onChange={(e) => setNewHhName(e.target.value)}
+            placeholder="Nama keluarga baru (contoh: Keluarga Besar Budi)..."
+            className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs"
+          />
+          <button
+            type="submit"
+            disabled={creatingHh}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            {creatingHh ? 'Membuat...' : 'Buat Ruang Keluarga Baru'}
+          </button>
+        </form>
       </div>
 
       {/* Members & RBAC Permissions Matrix */}
