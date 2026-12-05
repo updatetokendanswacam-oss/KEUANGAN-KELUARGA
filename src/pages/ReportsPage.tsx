@@ -21,6 +21,7 @@ import {
   formatRupiahCompact,
   todayISO,
 } from '../lib/format';
+import { calculateFinancialSummary, calculateTotalBalance } from '../lib/calculations';
 
 type ReportMode = 'daily' | 'weekly' | 'monthly' | 'yearly';
 
@@ -77,21 +78,11 @@ export const ReportsPage: React.FC = () => {
     [transactions, dateRange]
   );
 
-  const totalIncome = useMemo(
-    () => periodTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0),
+  const { totalIncome, totalExpense, netCashflow: netDiff } = useMemo(
+    () => calculateFinancialSummary(periodTx),
     [periodTx]
   );
-
-  const totalExpense = useMemo(
-    () => periodTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0),
-    [periodTx]
-  );
-
-  const netDiff = totalIncome - totalExpense;
-  const endingBalance = useMemo(
-    () => accounts.reduce((s, a) => s + a.currentBalance, 0),
-    [accounts]
-  );
+  const endingBalance = useMemo(() => calculateTotalBalance(accounts), [accounts]);
 
   const expenseByCategory = useMemo(() => {
     const map = new Map<string, number>();

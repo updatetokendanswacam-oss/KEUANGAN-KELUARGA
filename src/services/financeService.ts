@@ -47,6 +47,10 @@ import {
   sanitizeStr,
   todayISO,
 } from '../lib/format';
+import {
+  applyTransactionDelta,
+  reverseTransactionDelta,
+} from '../lib/calculations';
 
 export async function ensureUserProfile(user: User): Promise<UserProfile> {
   const path = `users/${user.uid}`;
@@ -437,17 +441,25 @@ export async function updateAccount(params: {
   const cleanName = sanitizeStr(params.name, FIELD_LIMITS.ACCOUNT_NAME);
   if (!cleanName) throw new Error('Nama rekening wajib diisi.');
   const newInitial = Math.max(0, Math.round(params.initialBalance));
-  const delta = newInitial - params.account.initialBalance;
-  const newCurrent = Math.round(params.account.currentBalance + delta);
+  const accRef = doc(db, 'households', params.householdId, 'accounts', params.account.id);
 
   try {
-    await updateDoc(doc(db, 'households', params.householdId, 'accounts', params.account.id), {
-      name: cleanName,
-      type: params.type,
-      initialBalance: newInitial,
-      currentBalance: newCurrent,
-      note: sanitizeStr(params.note, FIELD_LIMITS.SHORT_NOTE),
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(accRef);
+      if (!snap.exists()) {
+        throw new Error('Rekening atau dompet tidak ditemukan.');
+      }
+      const liveAcc = snap.data() as Account;
+      const delta = newInitial - Math.round(liveAcc.initialBalance);
+      const newCurrent = Math.round(liveAcc.currentBalance + delta);
+      tx.update(accRef, {
+        name: cleanName,
+        type: params.type,
+        initialBalance: newInitial,
+        currentBalance: newCurrent,
+        note: sanitizeStr(params.note, FIELD_LIMITS.SHORT_NOTE),
+        updatedAt: serverTimestamp(),
+      });
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -539,23 +551,18 @@ export async function createTransactionAtomic(input: TransactionInput): Promise<
         toAcc = toAccSnap.data() as Account;
       }
 
-      if (input.type === 'income') {
+      if (input.type === 'income' || input.type === 'expense') {
         transaction.update(fromAccRef, {
-          currentBalance: Math.round(fromAcc.currentBalance + amount),
-          updatedAt: serverTimestamp(),
-        });
-      } else if (input.type === 'expense') {
-        transaction.update(fromAccRef, {
-          currentBalance: Math.round(fromAcc.currentBalance - amount),
+          currentBalance: applyTransactionDelta(fromAcc.currentBalance, input.type, amount, 'from'),
           updatedAt: serverTimestamp(),
         });
       } else if (input.type === 'transfer' && toAccRef && toAcc) {
         transaction.update(fromAccRef, {
-          currentBalance: Math.round(fromAcc.currentBalance - amount),
+          currentBalance: applyTransactionDelta(fromAcc.currentBalance, 'transfer', amount, 'from'),
           updatedAt: serverTimestamp(),
         });
         transaction.update(toAccRef, {
-          currentBalance: Math.round(toAcc.currentBalance + amount),
+          currentBalance: applyTransactionDelta(toAcc.currentBalance, 'transfer', amount, 'to'),
           updatedAt: serverTimestamp(),
         });
       }
@@ -686,25 +693,21 @@ export async function updateTransactionAtomic(
       // 1. Reverse OLD transaction effect
       const oldFrom = balances.get(oldTx.accountId);
       if (oldFrom) {
-        if (oldTx.type === 'income') oldFrom.balance -= oldTx.amount;
-        else if (oldTx.type === 'expense') oldFrom.balance += oldTx.amount;
-        else if (oldTx.type === 'transfer') {
-          oldFrom.balance += oldTx.amount;
+        oldFrom.balance = reverseTransactionDelta(oldFrom.balance, oldTx.type, oldTx.amount, 'from');
+        if (oldTx.type === 'transfer' && oldTx.toAccountId) {
           const oldTo = balances.get(oldTx.toAccountId);
-          if (oldTo) oldTo.balance -= oldTx.amount;
+          if (oldTo) {
+            oldTo.balance = reverseTransactionDelta(oldTo.balance, 'transfer', oldTx.amount, 'to');
+          }
         }
       }
 
       // 2. Apply NEW transaction effect
       const newFrom = balances.get(input.accountId)!;
-      if (input.type === 'income') {
-        newFrom.balance += amount;
-      } else if (input.type === 'expense') {
-        newFrom.balance -= amount;
-      } else if (input.type === 'transfer' && input.toAccountId) {
-        newFrom.balance -= amount;
+      newFrom.balance = applyTransactionDelta(newFrom.balance, input.type, amount, 'from');
+      if (input.type === 'transfer' && input.toAccountId) {
         const newTo = balances.get(input.toAccountId)!;
-        newTo.balance += amount;
+        newTo.balance = applyTransactionDelta(newTo.balance, 'transfer', amount, 'to');
       }
 
       // 3. Persist updated account balances
@@ -819,28 +822,26 @@ export async function deleteTransactionAtomic(tx: Transaction): Promise<void> {
 
       if (fromSnap.exists()) {
         const fromAcc = fromSnap.data() as Account;
-        if (oldTx.type === 'income') {
-          transaction.update(fromAccRef, {
-            currentBalance: Math.round(fromAcc.currentBalance - oldTx.amount),
-            updatedAt: serverTimestamp(),
-          });
-        } else if (oldTx.type === 'expense') {
-          transaction.update(fromAccRef, {
-            currentBalance: Math.round(fromAcc.currentBalance + oldTx.amount),
-            updatedAt: serverTimestamp(),
-          });
-        } else if (oldTx.type === 'transfer') {
-          transaction.update(fromAccRef, {
-            currentBalance: Math.round(fromAcc.currentBalance + oldTx.amount),
-            updatedAt: serverTimestamp(),
-          });
-        }
+        transaction.update(fromAccRef, {
+          currentBalance: reverseTransactionDelta(
+            fromAcc.currentBalance,
+            oldTx.type,
+            oldTx.amount,
+            'from'
+          ),
+          updatedAt: serverTimestamp(),
+        });
       }
 
       if (oldTx.type === 'transfer' && toAccRef && toSnap && toSnap.exists()) {
         const toAcc = toSnap.data() as Account;
         transaction.update(toAccRef, {
-          currentBalance: Math.round(toAcc.currentBalance - oldTx.amount),
+          currentBalance: reverseTransactionDelta(
+            toAcc.currentBalance,
+            'transfer',
+            oldTx.amount,
+            'to'
+          ),
           updatedAt: serverTimestamp(),
         });
       }

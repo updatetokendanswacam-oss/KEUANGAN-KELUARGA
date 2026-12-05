@@ -33,6 +33,7 @@ import {
   getPeriodRange,
   todayISO,
 } from '../lib/format';
+import { calculateFinancialSummary, calculateTotalBalance } from '../lib/calculations';
 import type { AppRoute, PeriodPreset, Transaction } from '../types/finance';
 
 interface DashboardPageProps {
@@ -74,22 +75,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     [transactions, range]
   );
 
-  const totalBalance = useMemo(
-    () => accounts.reduce((sum, a) => sum + a.currentBalance, 0),
-    [accounts]
-  );
+  const totalBalance = useMemo(() => calculateTotalBalance(accounts), [accounts]);
 
-  const totalIncome = useMemo(
-    () => periodTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0),
+  const { totalIncome, totalExpense, netCashflow, incomeCount, expenseCount } = useMemo(
+    () => calculateFinancialSummary(periodTx),
     [periodTx]
   );
-
-  const totalExpense = useMemo(
-    () => periodTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0),
-    [periodTx]
-  );
-
-  const netCashflow = totalIncome - totalExpense;
 
   const totalSavings = useMemo(
     () => savings.reduce((s, g) => s + g.currentAmount, 0),
@@ -325,7 +316,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             + {formatRupiah(totalIncome)}
           </p>
           <p className="mt-2 text-xs text-slate-500">
-            {periodTx.filter((t) => t.type === 'income').length} transaksi tercatat
+            {incomeCount} transaksi tercatat
           </p>
         </div>
 
@@ -338,7 +329,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             - {formatRupiah(totalExpense)}
           </p>
           <p className="mt-2 text-xs text-slate-500">
-            {periodTx.filter((t) => t.type === 'expense').length} transaksi tercatat
+            {expenseCount} transaksi tercatat
           </p>
         </div>
 

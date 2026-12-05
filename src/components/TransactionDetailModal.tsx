@@ -21,6 +21,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
   const [loadingReceipt, setLoadingReceipt] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteLockRef = React.useRef(false);
 
   useEffect(() => {
     setReceipt(null);
@@ -53,11 +54,12 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
     (currentMember?.role === 'owner' || currentMember?.canDeleteTransactions);
 
   const handleDelete = async () => {
-    if (deleting) return;
+    if (deleteLockRef.current || deleting) return;
     if (!isOnline) {
       notify('warning', 'Penghapusan transaksi memerlukan koneksi internet agar saldo akurat.');
       return;
     }
+    deleteLockRef.current = true;
     setDeleting(true);
     try {
       await deleteTransactionAtomic(transaction);
@@ -66,6 +68,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
     } catch (err) {
       notify('error', formatAppError(err, 'Gagal menghapus transaksi.'));
     } finally {
+      deleteLockRef.current = false;
       setDeleting(false);
     }
   };

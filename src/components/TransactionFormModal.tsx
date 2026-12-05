@@ -77,6 +77,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const submitLockRef = React.useRef(false);
 
   const accountsRef = React.useRef(accounts);
   accountsRef.current = accounts;
@@ -215,7 +216,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || !user || !household) return;
+    if (submitLockRef.current || submitting || !user || !household) return;
     setErrorMsg('');
 
     if (accounts.length === 0) {
@@ -256,12 +257,12 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         : customCategories.find((c) => c.type === 'expense' && c.name === category)?.group ||
           findExpenseGroup(category);
 
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
       if (editingTx) {
         if (!isOnline) {
           setErrorMsg('Pengeditan transaksi memerlukan koneksi internet agar saldo tetap sinkron.');
-          setSubmitting(false);
           return;
         }
         await updateTransactionAtomic(editingTx, {
@@ -346,6 +347,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     } catch (err) {
       setErrorMsg(formatAppError(err, 'Gagal menyimpan transaksi.'));
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };

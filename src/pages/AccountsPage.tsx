@@ -9,6 +9,7 @@ import {
   formatRupiah,
   parseRupiahInput,
 } from '../lib/format';
+import { calculateTotalBalance } from '../lib/calculations';
 import {
   createAccount,
   deleteAccount,
@@ -37,10 +38,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const totalBalance = useMemo(
-    () => accounts.reduce((s, a) => s + a.currentBalance, 0),
-    [accounts]
-  );
+  const totalBalance = useMemo(() => calculateTotalBalance(accounts), [accounts]);
 
   const selectedAccount = useMemo(
     () => accounts.find((a) => a.id === selectedAccountId) || accounts[0] || null,

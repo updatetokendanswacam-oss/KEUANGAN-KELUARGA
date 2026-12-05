@@ -30,6 +30,7 @@ import {
   readOfflineQueue,
   removeOfflineTransaction,
 } from '../lib/offlineQueue';
+import { projectAccountsWithOfflineQueue } from '../lib/calculations';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import type {
   Account,
@@ -99,7 +100,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [household, setHousehold] = useState<Household | null>(null);
   const [householdResolved, setHouseholdResolved] = useState(true);
   const [members, setMembers] = useState<HouseholdMember[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [rawAccounts, setRawAccounts] = useState<Account[]>([]);
   const [rawTransactions, setRawTransactions] = useState<Transaction[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [savings, setSavings] = useState<SavingGoal[]>([]);
@@ -197,7 +198,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setHousehold(null);
         setHouseholdResolved(true);
         setMembers([]);
-        setAccounts([]);
+        setRawAccounts([]);
         setRawTransactions([]);
         setBudgets([]);
         setSavings([]);
@@ -280,7 +281,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setHousehold(null);
       setHouseholdResolved(true);
       setMembers([]);
-      setAccounts([]);
+      setRawAccounts([]);
       setRawTransactions([]);
       setBudgets([]);
       setSavings([]);
@@ -336,7 +337,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const list = snap.docs
           .map((d) => d.data() as Account)
           .sort((a, b) => a.name.localeCompare(b.name, 'id'));
-        setAccounts(list);
+        setRawAccounts(list);
         markReady();
       },
       (error) => {
@@ -484,12 +485,29 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [notify]
   );
 
+  const serverTxIds = useMemo(
+    () => new Set(rawTransactions.map((t) => t.id)),
+    [rawTransactions]
+  );
+
+  // Project any pending (unconfirmed) offline transactions onto account balances without double-counting
+  const accounts = useMemo(
+    () => projectAccountsWithOfflineQueue(rawAccounts, offlineQueue, serverTxIds),
+    [rawAccounts, offlineQueue, serverTxIds]
+  );
+
   // Merge confirmed server transactions with queued offline transactions (deduplicated by unique ID)
   const transactions = useMemo(() => {
-    if (offlineQueue.length === 0) return rawTransactions;
-    const serverIds = new Set(rawTransactions.map((t) => t.id));
+    const dedupedServer: Transaction[] = [];
+    const seen = new Set<string>();
+    for (const tx of rawTransactions) {
+      if (tx.id && seen.has(tx.id)) continue;
+      if (tx.id) seen.add(tx.id);
+      dedupedServer.push(tx);
+    }
+    if (offlineQueue.length === 0) return dedupedServer;
     const pendingItems: Transaction[] = offlineQueue
-      .filter((q) => !serverIds.has(q.id))
+      .filter((q) => !seen.has(q.id))
       .map((q) => ({
         id: q.id,
         householdId: q.householdId,
@@ -515,7 +533,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         _pendingSync: true,
         _offlineQueued: true,
       }));
-    return [...pendingItems, ...rawTransactions].sort((a, b) => b.date.localeCompare(a.date));
+    return [...pendingItems, ...dedupedServer].sort((a, b) => b.date.localeCompare(a.date));
   }, [rawTransactions, offlineQueue]);
 
   const currentMember = useMemo(

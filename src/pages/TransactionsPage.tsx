@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { formatDateID, formatRupiah } from '../lib/format';
+import { calculateFinancialSummary } from '../lib/calculations';
 import type { Transaction, TransactionType } from '../types/finance';
 
 interface TransactionsPageProps {
@@ -95,15 +96,13 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({
   );
 
   const summary = useMemo(() => {
-    let income = 0;
-    let expense = 0;
-    let transfer = 0;
-    for (const t of filtered) {
-      if (t.type === 'income') income += t.amount;
-      else if (t.type === 'expense') expense += t.amount;
-      else transfer += t.amount;
-    }
-    return { income, expense, transfer, net: income - expense };
+    const calc = calculateFinancialSummary(filtered);
+    return {
+      income: calc.totalIncome,
+      expense: calc.totalExpense,
+      transfer: calc.totalTransfer,
+      net: calc.netCashflow,
+    };
   }, [filtered]);
 
   const pageTitle =
