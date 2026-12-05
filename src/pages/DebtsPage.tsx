@@ -31,7 +31,6 @@ export const DebtsPage: React.FC = () => {
   const [formType, setFormType] = useState<DebtType>('debt');
   const [personName, setPersonName] = useState('');
   const [monthlyInstallmentText, setMonthlyInstallmentText] = useState('');
-  const [tenorMonths, setTenorMonths] = useState<number>(12);
   const [amountText, setAmountText] = useState(''); // Total Pinjaman / Nominal Awal
   const [date, setDate] = useState(todayISO());
   const [dueDate, setDueDate] = useState('');
@@ -100,7 +99,6 @@ export const DebtsPage: React.FC = () => {
     setFormType(type);
     setPersonName('');
     setMonthlyInstallmentText('');
-    setTenorMonths(12);
     setAmountText('');
     setDate(todayISO());
     const nextMonth = new Date();
@@ -108,22 +106,6 @@ export const DebtsPage: React.FC = () => {
     setDueDate(nextMonth.toISOString().slice(0, 10));
     setNote('');
     setCreateOpen(true);
-  };
-
-  const handleInstallmentChange = (val: string) => {
-    const num = parseRupiahInput(val);
-    setMonthlyInstallmentText(num > 0 ? formatNumberID(num) : '');
-    const total = num * tenorMonths;
-    setAmountText(total > 0 ? formatNumberID(total) : '');
-  };
-
-  const handleTenorChange = (months: number) => {
-    setTenorMonths(months);
-    const numInst = parseRupiahInput(monthlyInstallmentText);
-    if (numInst > 0) {
-      const total = numInst * months;
-      setAmountText(formatNumberID(total));
-    }
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -149,7 +131,6 @@ export const DebtsPage: React.FC = () => {
         type: formType,
         personName: personName.trim(),
         monthlyInstallment: formType === 'debt' ? monthlyInst : 0,
-        tenorMonths: formType === 'debt' ? tenorMonths : 0,
         initialAmount: amount,
         date,
         dueDate: dueDate || date,
@@ -391,34 +372,21 @@ export const DebtsPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className={`mt-3 grid ${rec.type === 'debt' ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-2 text-xs`}>
+                  <div className={`mt-3 grid ${rec.type === 'debt' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'} gap-2 text-xs`}>
                     {rec.type === 'debt' && (
-                      <>
-                        <div>
-                          <p className="text-slate-500">Nominal Cicilan</p>
-                          <p className="font-semibold text-slate-900 num-tabular">
-                            {formatRupiah(rec.monthlyInstallment || 0)}{' '}
-                            <span className="text-[10px] text-slate-400 font-normal">
-                              ({rec.tenorMonths || 12} bln)
-                            </span>
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-slate-500">Total Pinjaman</p>
-                          <p className="font-semibold text-slate-900 num-tabular">
-                            {formatRupiah(rec.initialAmount)}
-                          </p>
-                        </div>
-                      </>
-                    )}
-                    {rec.type === 'receivable' && (
                       <div>
-                        <p className="text-slate-500">Nominal Awal</p>
+                        <p className="text-slate-500">Nominal Cicilan</p>
                         <p className="font-semibold text-slate-900 num-tabular">
-                          {formatRupiah(rec.initialAmount)}
+                          {formatRupiah(rec.monthlyInstallment || 0)}
                         </p>
                       </div>
                     )}
+                    <div>
+                      <p className="text-slate-500">{rec.type === 'debt' ? 'Total Pinjaman' : 'Nominal Awal'}</p>
+                      <p className="font-semibold text-slate-900 num-tabular">
+                        {formatRupiah(rec.initialAmount)}
+                      </p>
+                    </div>
                     <div>
                       <p className="text-slate-500">Sudah Dibayar</p>
                       <p className="font-semibold text-emerald-700 num-tabular">
@@ -560,44 +528,23 @@ export const DebtsPage: React.FC = () => {
               </div>
 
               {formType === 'debt' && (
-                <>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Tenor Pinjaman
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[12, 18, 24].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => handleTenorChange(m)}
-                          className={`rounded-xl py-2 text-xs font-semibold border transition-colors ${
-                            tenorMonths === m
-                              ? 'border-rose-700 bg-rose-50 text-rose-700'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                          }`}
-                        >
-                          {m} Bulan
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700">
-                      Nominal Cicilan (Rp)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      required
-                      value={monthlyInstallmentText}
-                      onChange={(e) => handleInstallmentChange(e.target.value)}
-                      placeholder="1.500.000"
-                      className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm num-tabular font-semibold"
-                    />
-                  </div>
-                </>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Nominal Cicilan (Rp)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={monthlyInstallmentText}
+                    onChange={(e) => {
+                      const v = parseRupiahInput(e.target.value);
+                      setMonthlyInstallmentText(v > 0 ? formatNumberID(v) : '');
+                    }}
+                    placeholder="1.500.000"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm num-tabular font-semibold"
+                  />
+                </div>
               )}
 
               <div>

@@ -1137,7 +1137,6 @@ export async function createDebtRecord(params: {
   type: DebtType;
   personName: string;
   monthlyInstallment?: number;
-  tenorMonths?: number;
   initialAmount: number;
   date: string;
   dueDate: string;
@@ -1157,7 +1156,6 @@ export async function createDebtRecord(params: {
       type: params.type,
       personName: sanitizeStr(params.personName, FIELD_LIMITS.PERSON_NAME),
       monthlyInstallment: params.monthlyInstallment ? Math.round(params.monthlyInstallment) : 0,
-      tenorMonths: params.tenorMonths ? Number(params.tenorMonths) : 0,
       initialAmount: amount,
       paidAmount: 0,
       remainingAmount: amount,
