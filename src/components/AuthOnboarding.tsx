@@ -1,5 +1,22 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, Check, Copy, ExternalLink, KeyRound, Loader2, LogOut, ShieldCheck, Users, Wallet } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Lock,
+  LogOut,
+  Mail,
+  ShieldCheck,
+  User as UserIcon,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { firebaseAuthDomain, firebaseProjectId } from '../firebase';
 import { createHousehold, joinHouseholdByInviteCode } from '../services/financeService';
@@ -9,7 +26,28 @@ import type { RelationType } from '../types/finance';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const AuthOnboarding: React.FC = () => {
-  const { user, profile, signingIn, authError, authErrorCode, clearAuthError, signInWithGoogle, logout, notify } = useFinance();
+  const {
+    user,
+    profile,
+    signingIn,
+    authError,
+    authErrorCode,
+    clearAuthError,
+    signInWithEmail,
+    registerWithEmail,
+    sendPasswordReset,
+    signInWithGoogle,
+    logout,
+    notify,
+  } = useFinance();
+  const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [registerNameInput, setRegisterNameInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [resetSentMsg, setResetSentMsg] = useState('');
+  const [sendingReset, setSendingReset] = useState(false);
+
   const [mode, setMode] = useState<'create' | 'join'>('create');
   const [householdName, setHouseholdName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
@@ -160,20 +198,49 @@ export const AuthOnboarding: React.FC = () => {
               </div>
             </div>
 
-            <div className="lg:col-span-5 flex flex-col justify-center rounded-2xl border border-slate-200 bg-white p-8">
+            <div className="lg:col-span-5 flex flex-col justify-center rounded-2xl border border-slate-200 bg-white p-7 sm:p-8">
               <h2 className="text-xl font-bold text-slate-900">Masuk ke Akun Keluarga</h2>
-              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-                Gunakan akun Google Anda untuk mengakses atau membuat ruang keuangan rumah tangga yang aman.
+              <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
+                Ketik alamat Gmail dan kata sandi Anda untuk langsung masuk atau membuat akun baru.
               </p>
 
-              {isInAppBrowser && (
-                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 leading-relaxed">
-                  <p className="font-semibold">Buka di Browser Chrome / Safari</p>
-                  <p className="mt-1">
-                    Anda membuka tautan dari browser dalam aplikasi (seperti WhatsApp/Instagram). Google
-                    memblokir login di browser bawaan aplikasi. Ketuk ikon menu <strong>⋮</strong> lalu
-                    pilih <strong>Buka di Chrome / Safari</strong>.
-                  </p>
+              <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab('login');
+                    setResetSentMsg('');
+                    clearAuthError();
+                  }}
+                  className={`rounded-lg py-2 text-xs sm:text-sm font-semibold transition-colors ${
+                    authTab === 'login'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Masuk
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab('register');
+                    setResetSentMsg('');
+                    clearAuthError();
+                  }}
+                  className={`rounded-lg py-2 text-xs sm:text-sm font-semibold transition-colors ${
+                    authTab === 'register'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Daftar Akun
+                </button>
+              </div>
+
+              {resetSentMsg && (
+                <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-950 leading-relaxed">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 mt-0.5" />
+                  <p>{resetSentMsg}</p>
                 </div>
               )}
 
@@ -182,6 +249,17 @@ export const AuthOnboarding: React.FC = () => {
                   <AlertCircle className="h-4 w-4 shrink-0 text-rose-700 mt-0.5" />
                   <div className="flex-1 space-y-2">
                     <p>{authError}</p>
+                    {authErrorCode === 'auth/operation-not-allowed' && firebaseProjectId && (
+                      <a
+                        href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/providers`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-800"
+                      >
+                        <span>Aktifkan Email/Password di Firebase Console</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
                     {authErrorCode === 'auth/unauthorized-domain' && currentHostname && (
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <button
@@ -225,64 +303,165 @@ export const AuthOnboarding: React.FC = () => {
                 </div>
               )}
 
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setResetSentMsg('');
+                  if (authTab === 'login') {
+                    await signInWithEmail(emailInput, passwordInput);
+                  } else {
+                    await registerWithEmail(emailInput, passwordInput, registerNameInput);
+                  }
+                }}
+                className="mt-4 space-y-3.5"
+              >
+                {authTab === 'register' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Nama Lengkap
+                    </label>
+                    <div className="relative mt-1">
+                      <UserIcon className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                      <input
+                        type="text"
+                        required
+                        maxLength={80}
+                        autoComplete="name"
+                        value={registerNameInput}
+                        onChange={(e) => setRegisterNameInput(e.target.value)}
+                        placeholder="Contoh: Budi Santoso"
+                        className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Alamat Gmail / Email
+                  </label>
+                  <div className="relative mt-1">
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      inputMode="email"
+                      value={emailInput}
+                      onChange={(e) => setEmailInput(e.target.value)}
+                      placeholder="nama@gmail.com"
+                      className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Kata Sandi
+                    </label>
+                    {authTab === 'login' && (
+                      <button
+                        type="button"
+                        disabled={sendingReset}
+                        onClick={async () => {
+                          setSendingReset(true);
+                          setResetSentMsg('');
+                          const ok = await sendPasswordReset(emailInput);
+                          if (ok) {
+                            setResetSentMsg(
+                              `Tautan atur ulang kata sandi sudah dikirim ke ${emailInput.trim().toLowerCase()}. Periksa kotak masuk atau folder Spam Gmail Anda.`
+                            );
+                          }
+                          setSendingReset(false);
+                        }}
+                        className="text-[11px] font-medium text-teal-700 hover:underline disabled:opacity-60"
+                      >
+                        {sendingReset ? 'Mengirim...' : 'Lupa kata sandi?'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative mt-1">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
+                      value={passwordInput}
+                      onChange={(e) => setPasswordInput(e.target.value)}
+                      placeholder={authTab === 'register' ? 'Minimal 6 karakter' : 'Masukkan kata sandi'}
+                      className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-10 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-700"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={signingIn}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-70 transition-colors min-h-[46px]"
+                >
+                  {signingIn ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                      <span>{authTab === 'login' ? 'Sedang masuk...' : 'Mendaftarkan akun...'}</span>
+                    </>
+                  ) : (
+                    <span>{authTab === 'login' ? 'Masuk ke Akun Keluarga' : 'Daftar & Masuk'}</span>
+                  )}
+                </button>
+              </form>
+
+              <div className="my-4 flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-[11px] font-medium text-slate-400">atau</span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              {isInAppBrowser && (
+                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 leading-relaxed">
+                  Gunakan form Gmail &amp; kata sandi di atas agar langsung masuk tanpa kendala di browser dalam aplikasi.
+                </div>
+              )}
+
               <button
                 type="button"
                 disabled={signingIn}
                 onClick={() => signInWithGoogle(preferRedirectByDefault)}
-                className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-teal-700 px-5 py-3.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-70 transition-colors min-h-[48px]"
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-70 transition-colors min-h-[44px]"
               >
-                {signingIn ? (
-                  <>
-                    <Loader2 className="h-5 w-5 animate-spin shrink-0" />
-                    <span>Menghubungkan ke Google...</span>
-                  </>
-                ) : (
-                  <>
-                    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.24-.92 2.29-1.96 2.99v2.48h3.17c1.86-1.71 2.93-4.23 2.93-7.21 0-.42-.04-.83-.23-1.24z"
-                      />
-                      <path
-                        fill="currentColor"
-                        opacity="0.85"
-                        d="M12.17 21.5c2.65 0 4.88-.88 6.51-2.38l-3.17-2.48c-.88.59-2 .94-3.34.94-2.57 0-4.74-1.73-5.52-4.06H3.38v2.56c1.62 3.22 4.95 5.42 8.79 5.42z"
-                      />
-                      <path
-                        fill="currentColor"
-                        opacity="0.7"
-                        d="M6.65 13.52a5.88 5.88 0 0 1 0-3.78V7.18H3.38a9.82 9.82 0 0 0 0 8.9l3.27-2.56z"
-                      />
-                      <path
-                        fill="currentColor"
-                        opacity="0.9"
-                        d="M12.17 5.68c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 2.74 14.81 1.76 12.17 1.76c-3.84 0-7.17 2.2-8.79 5.42l3.27 2.56c.78-2.33 2.95-4.06 5.52-4.06z"
-                      />
-                    </svg>
-                    <span>Masuk dengan Google</span>
-                  </>
-                )}
+                <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.24-.92 2.29-1.96 2.99v2.48h3.17c1.86-1.71 2.93-4.23 2.93-7.21 0-.42-.04-.83-.23-1.24z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12.17 21.5c2.65 0 4.88-.88 6.51-2.38l-3.17-2.48c-.88.59-2 .94-3.34.94-2.57 0-4.74-1.73-5.52-4.06H3.38v2.56c1.62 3.22 4.95 5.42 8.79 5.42z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M6.65 13.52a5.88 5.88 0 0 1 0-3.78V7.18H3.38a9.82 9.82 0 0 0 0 8.9l3.27-2.56z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12.17 5.68c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 2.74 14.81 1.76 12.17 1.76c-3.84 0-7.17 2.2-8.79 5.42l3.27 2.56c.78-2.33 2.95-4.06 5.52-4.06z"
+                  />
+                </svg>
+                <span>Lanjutkan dengan Google</span>
               </button>
 
-              {!isInIframe && (
-                <button
-                  type="button"
-                  disabled={signingIn}
-                  onClick={() => signInWithGoogle(!preferRedirectByDefault)}
-                  className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium text-slate-500 hover:text-teal-700 disabled:opacity-60 transition-colors"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>
-                    {preferRedirectByDefault
-                      ? 'Masuk lewat jendela pop-up Google'
-                      : 'Tidak terbuka? Alihkan langsung ke halaman Google'}
-                  </span>
-                </button>
-              )}
-
-              <div className="mt-6 border-t border-slate-100 pt-5 text-xs text-slate-500 space-y-1.5">
+              <div className="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500 space-y-1">
                 <p>Data tersimpan permanen di Cloud Firestore dan terisolasi per keluarga.</p>
-                <p>Tidak ada kata sandi yang disimpan di database biasa.</p>
+                <p>Akun dienkripsi langsung oleh Firebase Authentication.</p>
               </div>
             </div>
           </div>

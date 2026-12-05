@@ -41,11 +41,11 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && request.auth.token.email is string && request.auth.token.email.size() >= 3;
     }
 
     function isAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'updatetokendanswacam@gmail.com';
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email == 'updatetokendanswacam@gmail.com';
     }
 
     function householdExists(householdId) {

@@ -1,10 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
@@ -69,6 +73,9 @@ interface FinanceContextValue {
   offlineQueue: OfflineTransactionPayload[];
   isSyncingOffline: boolean;
   toasts: ToastMessage[];
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  registerWithEmail: (email: string, password: string, displayName?: string) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<boolean>;
   signInWithGoogle: (preferRedirect?: boolean) => Promise<void>;
   clearAuthError: () => void;
   logout: () => Promise<void>;
@@ -516,6 +523,140 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [members, user]
   );
 
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      if (signingIn) return;
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        setAuthErrorCode('auth/invalid-email');
+        setAuthError('Masukkan alamat Gmail yang valid, misalnya nama@gmail.com.');
+        return;
+      }
+      if (!password) {
+        setAuthErrorCode('auth/missing-password');
+        setAuthError('Masukkan kata sandi akun Anda.');
+        return;
+      }
+
+      setAuthError('');
+      setAuthErrorCode('');
+      setSigningIn(true);
+      try {
+        const result = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        if (!result?.user) {
+          setSigningIn(false);
+        }
+      } catch (error) {
+        const code = (error as { code?: string })?.code || '';
+        setAuthErrorCode(code);
+        if (
+          code === 'auth/invalid-credential' ||
+          code === 'auth/wrong-password' ||
+          code === 'auth/user-not-found'
+        ) {
+          setAuthError(
+            'Email atau kata sandi belum sesuai. Jika baru pertama kali, silakan pilih tab Daftar Akun.'
+          );
+        } else if (code === 'auth/invalid-email') {
+          setAuthError('Format alamat email tidak valid. Contoh: nama@gmail.com');
+        } else if (code === 'auth/too-many-requests') {
+          setAuthError('Terlalu banyak percobaan masuk. Tunggu beberapa saat lalu coba lagi.');
+        } else if (code === 'auth/operation-not-allowed') {
+          setAuthError(
+            'Metode masuk Email/Password belum diaktifkan di Firebase Console → Authentication → Sign-in method.'
+          );
+        } else if (code === 'auth/network-request-failed') {
+          setAuthError('Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.');
+        } else {
+          setAuthError('Tidak dapat masuk saat ini. Periksa email dan kata sandi Anda lalu coba lagi.');
+        }
+        setSigningIn(false);
+      }
+    },
+    [signingIn]
+  );
+
+  const registerWithEmail = useCallback(
+    async (email: string, password: string, displayName?: string) => {
+      if (signingIn) return;
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        setAuthErrorCode('auth/invalid-email');
+        setAuthError('Masukkan alamat Gmail yang valid, misalnya nama@gmail.com.');
+        return;
+      }
+      if (password.length < 6) {
+        setAuthErrorCode('auth/weak-password');
+        setAuthError('Kata sandi minimal 6 karakter.');
+        return;
+      }
+
+      setAuthError('');
+      setAuthErrorCode('');
+      setSigningIn(true);
+      try {
+        const result = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        const cleanName = (displayName || '').trim().slice(0, 80);
+        if (result.user && cleanName) {
+          await updateProfile(result.user, { displayName: cleanName }).catch(() => {
+            // Non-blocking profile displayName update
+          });
+        }
+        if (!result?.user) {
+          setSigningIn(false);
+        }
+      } catch (error) {
+        const code = (error as { code?: string })?.code || '';
+        setAuthErrorCode(code);
+        if (code === 'auth/email-already-in-use') {
+          setAuthError('Alamat email ini sudah terdaftar. Silakan pindah ke tab Masuk untuk login.');
+        } else if (code === 'auth/weak-password') {
+          setAuthError('Kata sandi terlalu lemah. Gunakan minimal 6 karakter.');
+        } else if (code === 'auth/invalid-email') {
+          setAuthError('Format alamat email tidak valid. Contoh: nama@gmail.com');
+        } else if (code === 'auth/operation-not-allowed') {
+          setAuthError(
+            'Metode daftar Email/Password belum diaktifkan di Firebase Console → Authentication → Sign-in method.'
+          );
+        } else if (code === 'auth/network-request-failed') {
+          setAuthError('Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.');
+        } else {
+          setAuthError('Tidak dapat mendaftarkan akun saat ini. Silakan coba lagi.');
+        }
+        setSigningIn(false);
+      }
+    },
+    [signingIn]
+  );
+
+  const sendPasswordReset = useCallback(async (email: string): Promise<boolean> => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setAuthErrorCode('auth/invalid-email');
+      setAuthError('Ketik alamat Gmail Anda terlebih dahulu untuk mengirim tautan atur ulang kata sandi.');
+      return false;
+    }
+    setAuthError('');
+    setAuthErrorCode('');
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      return true;
+    } catch (error) {
+      const code = (error as { code?: string })?.code || '';
+      setAuthErrorCode(code);
+      if (code === 'auth/operation-not-allowed') {
+        setAuthError(
+          'Metode Email/Password belum diaktifkan di Firebase Console → Authentication → Sign-in method.'
+        );
+      } else if (code === 'auth/invalid-email') {
+        setAuthError('Format alamat email tidak valid.');
+      } else {
+        setAuthError('Gagal mengirim email atur ulang kata sandi. Periksa koneksi internet Anda.');
+      }
+      return false;
+    }
+  }, []);
+
   const signInWithGoogle = useCallback(
     async (preferRedirect = false) => {
       if (signingIn) return;
@@ -667,6 +808,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       offlineQueue,
       isSyncingOffline,
       toasts,
+      signInWithEmail,
+      registerWithEmail,
+      sendPasswordReset,
       signInWithGoogle,
       clearAuthError,
       logout,
@@ -698,6 +842,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       offlineQueue,
       isSyncingOffline,
       toasts,
+      signInWithEmail,
+      registerWithEmail,
+      sendPasswordReset,
       signInWithGoogle,
       clearAuthError,
       logout,
