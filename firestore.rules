@@ -337,7 +337,7 @@ service cloud.firestore {
           'note', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'householdId', 'type', 'personName', 'initialAmount',
+          'id', 'householdId', 'type', 'personName', 'monthlyInstallment', 'tenorMonths', 'initialAmount',
           'paidAmount', 'remainingAmount', 'date', 'dueDate', 'status',
           'note', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
         ])
@@ -346,6 +346,8 @@ service cloud.firestore {
         && data.householdId == householdId
         && data.type in ['debt', 'receivable']
         && data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 100
+        && (!('monthlyInstallment' in data) || (data.monthlyInstallment is number && data.monthlyInstallment >= 0 && data.monthlyInstallment <= 999999999999))
+        && (!('tenorMonths' in data) || (data.tenorMonths is number && data.tenorMonths >= 0 && data.tenorMonths <= 600))
         && data.initialAmount is number && data.initialAmount > 0 && data.initialAmount <= 999999999999
         && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.initialAmount
         && data.remainingAmount is number && data.remainingAmount >= 0 && data.remainingAmount <= data.initialAmount
