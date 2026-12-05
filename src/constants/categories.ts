@@ -27,6 +27,7 @@ export const EXPENSE_CATEGORY_GROUPS: ExpenseCategoryGroup[] = [
     group: 'Kebutuhan rumah tangga',
     items: [
       'Belanja bulanan',
+      'Belanja mingguan',
       'Belanja harian',
       'Beras dan sembako',
       'Sayuran',
