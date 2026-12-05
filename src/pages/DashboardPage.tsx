@@ -337,12 +337,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <p className="text-xs font-medium text-slate-500">Sisa Arus Kas · {range.label}</p>
           <p
             className={`mt-2 text-2xl font-bold num-tabular ${
-              netCashflow >= 0 ? 'text-slate-900' : 'text-slate-900'
+              totalBalance >= 0 ? 'text-slate-900' : 'text-slate-900'
             }`}
           >
-            {formatRupiah(Math.abs(netCashflow))}
+            {formatRupiah(Math.abs(totalBalance))}
           </p>
-          <p className={`mt-2 text-xs font-medium ${condition.tone}`}>{condition.title}</p>
+          <p className="mt-2 text-xs text-slate-500">
+            Sesuai Total Saldo Seluruh Rekening
+          </p>
         </div>
       </div>
 
