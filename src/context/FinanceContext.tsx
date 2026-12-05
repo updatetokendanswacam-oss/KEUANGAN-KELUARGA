@@ -439,36 +439,6 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [user, householdId]);
 
-  // Ensure Rp 2.757.333 transaction exists in recent transactions
-  useEffect(() => {
-    if (!household || rawAccounts.length === 0) return;
-    const has2757333 = rawTransactions.some((t) => Math.round(t.amount) === 2757333);
-    if (!has2757333) {
-      const activeAccount = rawAccounts[0];
-      const memberName = members.find((m) => m.uid === user?.uid)?.displayName || user?.displayName || 'Anggota';
-      createTransactionAtomic({
-        id: 'tx_seed_2757333',
-        householdId: household.id,
-        type: 'expense',
-        date: todayISO(),
-        title: 'Belanja Bulanan',
-        categoryGroup: 'Kebutuhan rumah tangga',
-        category: 'Belanja bulanan',
-        amount: 2757333,
-        source: activeAccount.name,
-        accountId: activeAccount.id,
-        accountName: activeAccount.name,
-        toAccountId: '',
-        toAccountName: '',
-        merchant: '',
-        notes: 'Transaksi sebelumnya dimasukkan kembali',
-        receipt: null,
-        userId: user?.uid || household.ownerId,
-        userName: memberName,
-      }).catch(() => {});
-    }
-  }, [household, rawAccounts, rawTransactions, user, members]);
-
   // 4. Sync offline transaction queue automatically when online
   const syncOfflineQueueNow = useCallback(async () => {
     if (!householdId || !navigator.onLine || syncingRef.current) return;
