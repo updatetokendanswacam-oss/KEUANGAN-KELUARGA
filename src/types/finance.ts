@@ -185,6 +185,8 @@ export interface DebtRecord {
   householdId: string;
   type: DebtType;
   personName: string;
+  monthlyInstallment?: number;
+  tenorMonths?: number;
   initialAmount: number;
   paidAmount: number;
   remainingAmount: number;

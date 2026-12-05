@@ -1136,6 +1136,8 @@ export async function createDebtRecord(params: {
   householdId: string;
   type: DebtType;
   personName: string;
+  monthlyInstallment?: number;
+  tenorMonths?: number;
   initialAmount: number;
   date: string;
   dueDate: string;
@@ -1146,7 +1148,7 @@ export async function createDebtRecord(params: {
   const id = generateId('dbt');
   const path = `households/${params.householdId}/debts/${id}`;
   const amount = Math.round(params.initialAmount);
-  if (amount <= 0) throw new Error('Nominal awal harus lebih dari Rp 0.');
+  if (amount <= 0) throw new Error('Total pinjaman harus lebih dari Rp 0.');
 
   try {
     await setDoc(doc(db, 'households', params.householdId, 'debts', id), {
@@ -1154,6 +1156,8 @@ export async function createDebtRecord(params: {
       householdId: params.householdId,
       type: params.type,
       personName: sanitizeStr(params.personName, FIELD_LIMITS.PERSON_NAME),
+      monthlyInstallment: params.monthlyInstallment ? Math.round(params.monthlyInstallment) : 0,
+      tenorMonths: params.tenorMonths ? Number(params.tenorMonths) : 0,
       initialAmount: amount,
       paidAmount: 0,
       remainingAmount: amount,
