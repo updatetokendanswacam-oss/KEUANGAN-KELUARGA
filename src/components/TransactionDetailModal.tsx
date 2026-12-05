@@ -55,16 +55,12 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
 
   const handleDelete = async () => {
     if (deleteLockRef.current || deleting) return;
-    if (!isOnline) {
-      notify('warning', 'Penghapusan transaksi memerlukan koneksi internet agar saldo akurat.');
-      return;
-    }
     deleteLockRef.current = true;
     setDeleting(true);
+    onClose();
     try {
       await deleteTransactionAtomic(transaction);
       notify('success', 'Transaksi berhasil dihapus dan saldo rekening telah dikembalikan.');
-      onClose();
     } catch (err) {
       notify('error', formatAppError(err, 'Gagal menghapus transaksi.'));
     } finally {
