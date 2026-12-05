@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Clock, FileImage, History, Pencil, Trash2, X } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { deleteTransactionAtomic, fetchReceipt } from '../services/financeService';
-import { formatDateLongID, formatDateTimeID, formatRupiah } from '../lib/format';
+import { formatAppError, formatDateLongID, formatDateTimeID, formatRupiah } from '../lib/format';
 import type { ReceiptDoc, Transaction } from '../types/finance';
 
 interface TransactionDetailModalProps {
@@ -64,7 +64,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
       notify('success', 'Transaksi berhasil dihapus dan saldo rekening telah dikembalikan.');
       onClose();
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menghapus transaksi.');
+      notify('error', formatAppError(err, 'Gagal menghapus transaksi.'));
     } finally {
       setDeleting(false);
     }

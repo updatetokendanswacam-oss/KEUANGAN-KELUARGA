@@ -4,6 +4,7 @@ import { useFinance } from '../context/FinanceContext';
 import { EXPENSE_CATEGORY_GROUPS, findExpenseGroup } from '../constants/categories';
 import {
   currentMonthISO,
+  formatAppError,
   formatMonthID,
   formatNumberID,
   formatRupiah,
@@ -143,7 +144,7 @@ export const BudgetsPage: React.FC = () => {
       notify('success', editing ? 'Anggaran kategori diperbarui.' : 'Anggaran kategori berhasil ditambahkan.');
       setModalOpen(false);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menyimpan anggaran.');
+      notify('error', formatAppError(err, 'Gagal menyimpan anggaran.'));
     } finally {
       setSubmitting(false);
     }
@@ -166,7 +167,7 @@ export const BudgetsPage: React.FC = () => {
         notify('warning', 'Semua pos anggaran dari bulan sebelumnya sudah ada pada bulan ini.');
       }
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menyalin anggaran.');
+      notify('error', formatAppError(err, 'Gagal menyalin anggaran.'));
     } finally {
       setCopying(false);
     }
@@ -178,7 +179,7 @@ export const BudgetsPage: React.FC = () => {
       await deleteBudget(household.id, b.id);
       notify('success', `Anggaran "${b.category}" dihapus.`);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menghapus anggaran.');
+      notify('error', formatAppError(err, 'Gagal menghapus anggaran.'));
     }
   };
 

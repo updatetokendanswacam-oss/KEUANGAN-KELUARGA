@@ -122,10 +122,15 @@ export const ReportsPage: React.FC = () => {
   }, [periodTx, totalIncome]);
 
   const expenseByMember = useMemo(() => {
-    const map = new Map<string, { name: string; amount: number; count: number }>();
+    const map = new Map<string, { uid: string; name: string; amount: number; count: number }>();
     for (const tx of periodTx) {
       if (tx.type !== 'expense') continue;
-      const curr = map.get(tx.createdBy) || { name: tx.createdByName, amount: 0, count: 0 };
+      const curr = map.get(tx.createdBy) || {
+        uid: tx.createdBy,
+        name: tx.createdByName,
+        amount: 0,
+        count: 0,
+      };
       curr.amount += tx.amount;
       curr.count += 1;
       map.set(tx.createdBy, curr);
@@ -559,7 +564,7 @@ export const ReportsPage: React.FC = () => {
           ) : (
             <ul className="space-y-2.5 text-xs">
               {expenseByMember.map((m) => (
-                <li key={m.name} className="flex items-center justify-between gap-2">
+                <li key={m.uid} className="flex items-center justify-between gap-2">
                   <span className="text-slate-700 truncate">
                     {m.name} <span className="text-slate-400">({m.count}x)</span>
                   </span>

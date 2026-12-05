@@ -3,6 +3,7 @@ import { ArrowDownCircle, ArrowUpCircle, Pencil, Plus, Trash2, X } from 'lucide-
 import { useFinance } from '../context/FinanceContext';
 import { SAVING_TEMPLATES } from '../constants/categories';
 import {
+  formatAppError,
   formatDateID,
   formatNumberID,
   formatRupiah,
@@ -138,7 +139,7 @@ export const SavingsPage: React.FC = () => {
       }
       setGoalModalOpen(false);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menyimpan target tabungan.');
+      notify('error', formatAppError(err, 'Gagal menyimpan target tabungan.'));
     } finally {
       setSubmitting(false);
     }
@@ -183,7 +184,7 @@ export const SavingsPage: React.FC = () => {
       );
       setEntryModal(null);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal mencatat transaksi tabungan.');
+      notify('error', formatAppError(err, 'Gagal mencatat transaksi tabungan.'));
     } finally {
       setSubmitting(false);
     }
@@ -195,7 +196,7 @@ export const SavingsPage: React.FC = () => {
       await deleteSavingGoal(household.id, goal.id);
       notify('success', `Target "${goal.name}" dihapus.`);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menghapus tabungan.');
+      notify('error', formatAppError(err, 'Gagal menghapus tabungan.'));
     }
   };
 
@@ -286,7 +287,7 @@ export const SavingsPage: React.FC = () => {
                       <h3 className="mt-0.5 text-base font-bold text-slate-900">{goal.name}</h3>
                     </div>
                     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                      {canEdit && (
+                      {canEdit && (currentMember?.role === 'owner' || goal.status === 'active') && (
                         <button
                           type="button"
                           onClick={() => openEditGoal(goal)}

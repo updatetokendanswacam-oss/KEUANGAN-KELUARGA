@@ -325,7 +325,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         markReady();
       },
       (error) => {
-        if (error.code === 'permission-denied') return;
+        if (error.code === 'permission-denied' || error.code === 'unavailable' || error.code === 'cancelled') return;
         handleFirestoreError(error, OperationType.LIST, `households/${householdId}/members`);
       }
     );
@@ -340,7 +340,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         markReady();
       },
       (error) => {
-        if (error.code === 'permission-denied') return;
+        if (error.code === 'permission-denied' || error.code === 'unavailable' || error.code === 'cancelled') return;
         handleFirestoreError(error, OperationType.LIST, `households/${householdId}/accounts`);
       }
     );
@@ -364,7 +364,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setRawTransactions(list);
       },
       (error) => {
-        if (error.code === 'permission-denied') return;
+        if (error.code === 'permission-denied' || error.code === 'unavailable' || error.code === 'cancelled') return;
         handleFirestoreError(error, OperationType.LIST, `households/${householdId}/transactions`);
       }
     );
@@ -375,7 +375,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setBudgets(snap.docs.map((d) => d.data() as Budget));
       },
       (error) => {
-        if (error.code === 'permission-denied') return;
+        if (error.code === 'permission-denied' || error.code === 'unavailable' || error.code === 'cancelled') return;
         handleFirestoreError(error, OperationType.LIST, `households/${householdId}/budgets`);
       }
     );
@@ -390,7 +390,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         );
       },
       (error) => {
-        if (error.code === 'permission-denied') return;
+        if (error.code === 'permission-denied' || error.code === 'unavailable' || error.code === 'cancelled') return;
         handleFirestoreError(error, OperationType.LIST, `households/${householdId}/savings`);
       }
     );
@@ -408,7 +408,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         );
       },
       (error) => {
-        if (error.code === 'permission-denied') return;
+        if (error.code === 'permission-denied' || error.code === 'unavailable' || error.code === 'cancelled') return;
         handleFirestoreError(error, OperationType.LIST, `households/${householdId}/debts`);
       }
     );
@@ -419,7 +419,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCustomCategories(snap.docs.map((d) => d.data() as CustomCategory));
       },
       (error) => {
-        if (error.code === 'permission-denied') return;
+        if (error.code === 'permission-denied' || error.code === 'unavailable' || error.code === 'cancelled') return;
         handleFirestoreError(error, OperationType.LIST, `households/${householdId}/categories`);
       }
     );
@@ -631,12 +631,21 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           setAuthError(
             `Domain "${window.location.hostname}" belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.`
           );
+        } else if (code === 'auth/user-disabled') {
+          setAuthErrorCode(code);
+          setAuthError('Akun ini dinonaktifkan oleh administrator Firebase.');
+        } else if (code === 'auth/account-exists-with-different-credential') {
+          setAuthErrorCode(code);
+          setAuthError(
+            'Email ini sudah terdaftar menggunakan metode login lain. Gunakan metode login yang sebelumnya dipakai.'
+          );
         } else if (code === 'auth/network-request-failed') {
           setAuthErrorCode(code);
           setAuthError('Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.');
         } else {
           setAuthErrorCode(code);
-          const msg = 'Jendela login Google tidak dapat dibuka. Coba gunakan opsi alihkan langsung di bawah ini.';
+          const msg =
+            'Jendela login Google tidak dapat dibuka. Pastikan pop-up diizinkan atau gunakan opsi alihkan langsung di bawah ini.';
           setAuthError(msg);
           notify('error', msg);
         }
@@ -682,21 +691,21 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       } catch (error) {
         const code = (error as { code?: string })?.code || '';
-        // If Email/Password provider is not yet enabled in Firebase Console,
-        // seamlessly connect to Google Sign-In pre-filled with the typed Gmail.
-        if (code === 'auth/operation-not-allowed') {
-          await launchGoogleAuth(false, cleanEmail);
-          return;
-        }
         setAuthErrorCode(code);
-        if (
+        if (code === 'auth/operation-not-allowed') {
+          setAuthError(
+            'Login Email & Kata Sandi belum diaktifkan di Firebase Console (Authentication → Sign-in method). Anda dapat langsung masuk dengan Google di bawah atau mengaktifkannya terlebih dahulu di Firebase Console.'
+          );
+        } else if (
           code === 'auth/invalid-credential' ||
           code === 'auth/wrong-password' ||
           code === 'auth/user-not-found'
         ) {
           setAuthError(
-            'Email atau kata sandi belum sesuai. Jika belum pernah mendaftar dengan kata sandi, pilih tab Daftar Akun atau tekan Lanjutkan dengan Google.'
+            'Email atau kata sandi belum sesuai, atau akun belum terdaftar dengan kata sandi. Pilih tab Daftar Akun atau tekan Lanjutkan dengan Google.'
           );
+        } else if (code === 'auth/user-disabled') {
+          setAuthError('Akun ini sedang dinonaktifkan.');
         } else if (code === 'auth/invalid-email') {
           setAuthError('Format alamat email tidak valid. Contoh: nama@gmail.com');
         } else if (code === 'auth/too-many-requests') {
@@ -709,7 +718,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setSigningIn(false);
       }
     },
-    [signingIn, launchGoogleAuth]
+    [signingIn]
   );
 
   const registerWithEmail = useCallback(
@@ -749,14 +758,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       } catch (error) {
         const code = (error as { code?: string })?.code || '';
-        // If Email/Password provider is not yet enabled in Firebase Console,
-        // seamlessly connect to Google Sign-In pre-filled with the typed Gmail.
-        if (code === 'auth/operation-not-allowed') {
-          await launchGoogleAuth(false, cleanEmail);
-          return;
-        }
         setAuthErrorCode(code);
-        if (code === 'auth/email-already-in-use') {
+        if (code === 'auth/operation-not-allowed') {
+          setAuthError(
+            'Pendaftaran Email & Kata Sandi belum diaktifkan di Firebase Console (Authentication → Sign-in method). Anda dapat langsung masuk dengan Google di bawah atau mengaktifkannya terlebih dahulu di Firebase Console.'
+          );
+        } else if (code === 'auth/email-already-in-use') {
           setAuthError('Alamat email ini sudah terdaftar. Silakan pindah ke tab Masuk atau tekan Lanjutkan dengan Google.');
         } else if (code === 'auth/weak-password') {
           setAuthError('Kata sandi terlalu lemah. Gunakan minimal 6 karakter.');
@@ -770,7 +777,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setSigningIn(false);
       }
     },
-    [signingIn, launchGoogleAuth]
+    [signingIn]
   );
 
   const sendPasswordReset = useCallback(async (email: string): Promise<boolean> => {
@@ -792,8 +799,16 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setAuthError(
           'Metode Email/Password belum diaktifkan di Firebase Console → Authentication → Sign-in method.'
         );
+      } else if (code === 'auth/user-not-found') {
+        setAuthError(
+          'Akun dengan email tersebut belum terdaftar dengan kata sandi. Silakan daftar baru atau masuk dengan Google.'
+        );
       } else if (code === 'auth/invalid-email') {
         setAuthError('Format alamat email tidak valid.');
+      } else if (code === 'auth/too-many-requests') {
+        setAuthError('Terlalu banyak permintaan reset kata sandi. Tunggu beberapa saat lalu coba lagi.');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.');
       } else {
         setAuthError('Gagal mengirim email atur ulang kata sandi. Periksa koneksi internet Anda.');
       }
@@ -802,6 +817,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const logout = useCallback(async () => {
+    setAuthError('');
+    setAuthErrorCode('');
+    setSigningIn(false);
     await signOut(auth);
   }, []);
 

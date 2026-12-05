@@ -439,7 +439,10 @@ const AppWorkspace: React.FC = () => {
               <PWAInstallButton compact />
               <button
                 type="button"
-                onClick={logout}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  logout();
+                }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 min-h-[40px]"
               >
                 <LogOut className="h-3.5 w-3.5" />

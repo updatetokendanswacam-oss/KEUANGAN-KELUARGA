@@ -22,7 +22,7 @@ import {
   updateMemberPermissions,
   updateOwnMemberProfile,
 } from '../services/financeService';
-import { todayISO } from '../lib/format';
+import { formatAppError, todayISO } from '../lib/format';
 import type { HouseholdMember, RelationType } from '../types/finance';
 
 export const FamilyPage: React.FC = () => {
@@ -89,7 +89,7 @@ export const FamilyPage: React.FC = () => {
       await updateHouseholdName(household.id, hhName.trim(), household.inviteCode);
       notify('success', 'Nama keluarga berhasil diperbarui.');
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal memperbarui nama keluarga.');
+      notify('error', formatAppError(err, 'Gagal memperbarui nama keluarga.'));
     } finally {
       setSavingHh(false);
     }
@@ -102,7 +102,7 @@ export const FamilyPage: React.FC = () => {
       await rotateHouseholdInviteCode(household, user.uid);
       notify('success', 'Kode undangan baru dibuat. Kode lama sudah dinonaktifkan.');
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal memperbarui kode undangan.');
+      notify('error', formatAppError(err, 'Gagal memperbarui kode undangan.'));
     } finally {
       setRotating(false);
     }
@@ -116,7 +116,7 @@ export const FamilyPage: React.FC = () => {
       await updateOwnMemberProfile(household.id, user.uid, myName.trim(), myRelation);
       notify('success', 'Profil anggota Anda berhasil diperbarui.');
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal memperbarui profil.');
+      notify('error', formatAppError(err, 'Gagal memperbarui profil.'));
     } finally {
       setSavingProfile(false);
     }
@@ -145,7 +145,7 @@ export const FamilyPage: React.FC = () => {
       });
       notify('success', `Hak akses ${member.displayName} diperbarui.`);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal memperbarui hak akses.');
+      notify('error', formatAppError(err, 'Gagal memperbarui hak akses.'));
     }
   };
 
@@ -155,7 +155,7 @@ export const FamilyPage: React.FC = () => {
       await removeMemberFromHousehold(household.id, member.uid);
       notify('success', `${member.displayName} dikeluarkan dari ruang keluarga.`);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal mengeluarkan anggota.');
+      notify('error', formatAppError(err, 'Gagal mengeluarkan anggota.'));
     }
   };
 
@@ -165,7 +165,7 @@ export const FamilyPage: React.FC = () => {
       await leaveHousehold(household.id, user.uid);
       notify('success', 'Anda telah keluar dari ruang keluarga.');
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal keluar dari keluarga.');
+      notify('error', formatAppError(err, 'Gagal keluar dari keluarga.'));
     }
   };
 
@@ -184,7 +184,7 @@ export const FamilyPage: React.FC = () => {
       setNewCatName('');
       notify('success', 'Kategori tambahan berhasil disimpan.');
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menambah kategori.');
+      notify('error', formatAppError(err, 'Gagal menambah kategori.'));
     } finally {
       setAddingCat(false);
     }
@@ -195,7 +195,7 @@ export const FamilyPage: React.FC = () => {
       await deleteCustomCategory(household.id, id);
       notify('success', 'Kategori tambahan dihapus.');
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menghapus kategori.');
+      notify('error', formatAppError(err, 'Gagal menghapus kategori.'));
     }
   };
 
@@ -243,7 +243,7 @@ export const FamilyPage: React.FC = () => {
           <div>
             <h2 className="text-sm font-bold text-slate-900">Ruang Keuangan Keluarga</h2>
             <p className="text-xs text-slate-500">
-              Bagikan kode undangan ke suami/istri agar mereka dapat masuk dengan akun Google masing-masing ke ruang data yang sama.
+              Bagikan kode undangan ke suami/istri agar mereka dapat masuk dengan akun Google atau email masing-masing ke ruang data yang sama.
             </p>
           </div>
 

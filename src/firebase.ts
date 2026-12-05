@@ -21,21 +21,30 @@ import {
 } from 'firebase/firestore';
 import rawConfig from '../firebase-applet-config.json';
 
+function readEnv(val: string | undefined, fallback: string): string {
+  const trimmed = (val ?? '').trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || rawConfig.apiKey,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || rawConfig.authDomain,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || rawConfig.projectId,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || rawConfig.storageBucket,
-  messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || rawConfig.messagingSenderId,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || rawConfig.appId,
+  apiKey: readEnv(import.meta.env.VITE_FIREBASE_API_KEY, rawConfig.apiKey),
+  authDomain: readEnv(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, rawConfig.authDomain),
+  projectId: readEnv(import.meta.env.VITE_FIREBASE_PROJECT_ID, rawConfig.projectId),
+  storageBucket: readEnv(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET, rawConfig.storageBucket),
+  messagingSenderId: readEnv(
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    rawConfig.messagingSenderId
+  ),
+  appId: readEnv(import.meta.env.VITE_FIREBASE_APP_ID, rawConfig.appId),
 };
 
 export const firebaseProjectId = firebaseConfig.projectId;
 export const firebaseAuthDomain = firebaseConfig.authDomain;
 
-const databaseId =
-  import.meta.env.VITE_FIREBASE_DATABASE_ID || rawConfig.firestoreDatabaseId;
+const databaseId = readEnv(
+  import.meta.env.VITE_FIREBASE_DATABASE_ID,
+  rawConfig.firestoreDatabaseId
+);
 
 export const app = initializeApp(firebaseConfig);
 

@@ -3,6 +3,7 @@ import { ArrowLeftRight, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { ACCOUNT_TYPE_LABELS } from '../constants/categories';
 import {
+  formatAppError,
   formatDateID,
   formatNumberID,
   formatRupiah,
@@ -116,7 +117,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
       }
       setModalOpen(false);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan rekening.');
+      setErrorMsg(formatAppError(err, 'Gagal menyimpan rekening.'));
     } finally {
       setSubmitting(false);
     }
@@ -138,7 +139,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
       await deleteAccount(household.id, acc.id);
       notify('success', `Rekening "${acc.name}" telah dihapus.`);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menghapus rekening.');
+      notify('error', formatAppError(err, 'Gagal menghapus rekening.'));
     }
   };
 

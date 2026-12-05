@@ -264,3 +264,29 @@ export async function compressReceiptImage(
     reader.readAsDataURL(file);
   });
 }
+
+export function formatAppError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error) || !err.message) return fallback;
+  try {
+    const parsed = JSON.parse(err.message) as { error?: string; operationType?: string };
+    if (parsed && typeof parsed.error === 'string') {
+      const lower = parsed.error.toLowerCase();
+      if (lower.includes('permission') || lower.includes('permission_denied')) {
+        return 'Akses ditolak oleh server. Pastikan hak akses akun Anda sesuai atau muat ulang halaman.';
+      }
+      if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
+        return 'Kuota layanan database harian tercapai. Silakan coba kembali beberapa saat lagi.';
+      }
+      if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+        return 'Koneksi ke server cloud terganggu. Periksa jaringan internet Anda lalu coba lagi.';
+      }
+      if (lower.includes('not-found') || lower.includes('not found')) {
+        return 'Data yang diminta sudah tidak ditemukan di server. Muat ulang halaman untuk memperbarui tampilan.';
+      }
+      return fallback;
+    }
+  } catch {
+    // Not a serialized FirestoreErrorInfo JSON payload
+  }
+  return err.message;
+}

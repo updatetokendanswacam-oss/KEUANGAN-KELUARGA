@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, Plus, Trash2, X } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import {
   daysUntil,
+  formatAppError,
   formatDateID,
   formatNumberID,
   formatRupiah,
@@ -133,7 +134,7 @@ export const DebtsPage: React.FC = () => {
         formType === 'debt' ? 'Catatan utang berhasil disimpan.' : 'Catatan piutang berhasil disimpan.'
       );
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menyimpan catatan.');
+      notify('error', formatAppError(err, 'Gagal menyimpan catatan.'));
     } finally {
       setSubmitting(false);
     }
@@ -170,7 +171,7 @@ export const DebtsPage: React.FC = () => {
       setPayModal(null);
       notify('success', 'Pembayaran berhasil dicatat dan sisa diperbarui.');
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal mencatat pembayaran.');
+      notify('error', formatAppError(err, 'Gagal mencatat pembayaran.'));
     } finally {
       setSubmitting(false);
     }
@@ -182,7 +183,7 @@ export const DebtsPage: React.FC = () => {
       await deleteDebtRecord(household.id, record.id);
       notify('success', `Catatan ${record.personName} dihapus.`);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menghapus catatan.');
+      notify('error', formatAppError(err, 'Gagal menghapus catatan.'));
     }
   };
 

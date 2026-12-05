@@ -21,7 +21,7 @@ import { useFinance } from '../context/FinanceContext';
 import { firebaseAuthDomain, firebaseProjectId } from '../firebase';
 import { createHousehold, joinHouseholdByInviteCode } from '../services/financeService';
 import { RELATION_LABELS } from '../constants/categories';
-import { formatNumberID, parseRupiahInput } from '../lib/format';
+import { formatAppError, formatNumberID, parseRupiahInput } from '../lib/format';
 import type { RelationType } from '../types/finance';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -108,25 +108,6 @@ export const AuthOnboarding: React.FC = () => {
       setDisplayName(fallbackName);
     }
   }, [profile?.displayName, user?.displayName, user?.email, displayName]);
-
-  const formatOnboardingError = (err: unknown, fallback: string): string => {
-    if (!(err instanceof Error) || !err.message) return fallback;
-    try {
-      const parsed = JSON.parse(err.message) as { error?: string };
-      if (parsed?.error) {
-        if (parsed.error.includes('permission') || parsed.error.includes('PERMISSION_DENIED')) {
-          return 'Akses belum tersinkronisasi dengan server. Coba tekan tombol sekali lagi atau muat ulang halaman.';
-        }
-        if (parsed.error.includes('Quota exceeded')) {
-          return 'Kuota harian database tercapai. Silakan coba kembali besok.';
-        }
-        return 'Gagal menyimpan ke database cloud. Periksa koneksi internet Anda lalu coba lagi.';
-      }
-    } catch {
-      // Plain user-facing Error message
-    }
-    return err.message;
-  };
 
   if (!user) {
     return (
@@ -249,16 +230,30 @@ export const AuthOnboarding: React.FC = () => {
                   <AlertCircle className="h-4 w-4 shrink-0 text-rose-700 mt-0.5" />
                   <div className="flex-1 space-y-2">
                     <p>{authError}</p>
-                    {authErrorCode === 'auth/operation-not-allowed' && firebaseProjectId && (
-                      <a
-                        href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/providers`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-800"
-                      >
-                        <span>Aktifkan Email/Password di Firebase Console</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                    {authErrorCode === 'auth/operation-not-allowed' && (
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          disabled={signingIn}
+                          onClick={() => signInWithGoogle(preferRedirectByDefault, emailInput)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+                        >
+                          <span>
+                            Masuk dengan Google{emailInput.trim() ? ` (${emailInput.trim()})` : ''}
+                          </span>
+                        </button>
+                        {firebaseProjectId && (
+                          <a
+                            href={`https://console.firebase.google.com/project/${firebaseProjectId}/authentication/providers`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-900 hover:bg-rose-100/60"
+                          >
+                            <span>Aktifkan di Firebase Console</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
                     )}
                     {authErrorCode === 'auth/unauthorized-domain' && currentHostname && (
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -517,7 +512,7 @@ export const AuthOnboarding: React.FC = () => {
       });
       notify('success', 'Ruang keuangan keluarga berhasil dibuat.');
     } catch (err) {
-      setErrorMsg(formatOnboardingError(err, 'Gagal membuat ruang keluarga.'));
+      setErrorMsg(formatAppError(err, 'Gagal membuat ruang keluarga.'));
     } finally {
       setSubmitting(false);
     }
@@ -545,7 +540,7 @@ export const AuthOnboarding: React.FC = () => {
       });
       notify('success', 'Berhasil bergabung ke ruang keuangan keluarga.');
     } catch (err) {
-      setErrorMsg(formatOnboardingError(err, 'Kode undangan tidak valid atau gagal bergabung.'));
+      setErrorMsg(formatAppError(err, 'Kode undangan tidak valid atau gagal bergabung.'));
     } finally {
       setSubmitting(false);
     }

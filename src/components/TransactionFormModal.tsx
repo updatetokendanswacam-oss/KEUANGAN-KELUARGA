@@ -8,6 +8,7 @@ import {
 } from '../constants/categories';
 import {
   compressReceiptImage,
+  formatAppError,
   formatNumberID,
   formatRupiah,
   generateId,
@@ -77,9 +78,14 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const accountsRef = React.useRef(accounts);
+  accountsRef.current = accounts;
+
   React.useEffect(() => {
     if (!open) return;
+    const currentAccounts = accountsRef.current;
     const initType = editingTx?.type || defaultType;
+    const initAccountId = editingTx?.accountId || currentAccounts[0]?.id || '';
     setType(initType);
     setDate(editingTx?.date || todayISO());
     setTitle(editingTx?.title || '');
@@ -93,10 +99,10 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     );
     setAmountText(editingTx ? formatNumberID(editingTx.amount) : '');
     setSource(editingTx?.source || '');
-    setAccountId(editingTx?.accountId || accounts[0]?.id || '');
+    setAccountId(initAccountId);
     setToAccountId(
       editingTx?.toAccountId ||
-        accounts.find((a) => a.id !== (editingTx?.accountId || accounts[0]?.id))?.id ||
+        currentAccounts.find((a) => a.id !== initAccountId)?.id ||
         ''
     );
     setMerchant(editingTx?.merchant || '');
@@ -104,7 +110,18 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     setReceipt(null);
     setRemoveExistingReceipt(false);
     setErrorMsg('');
-  }, [open, editingTx, defaultType, accounts]);
+  }, [open, editingTx, defaultType]);
+
+  // Backfill default account selections only when accounts load after modal opens
+  React.useEffect(() => {
+    if (!open || accounts.length === 0) return;
+    setAccountId((prev) => prev || accounts[0].id);
+    setToAccountId((prev) => {
+      if (prev) return prev;
+      const fallbackFrom = accountId || accounts[0].id;
+      return accounts.find((a) => a.id !== fallbackFrom)?.id || '';
+    });
+  }, [open, accounts, accountId]);
 
   const incomeCategories = useMemo(() => {
     const custom = customCategories
@@ -327,7 +344,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
         onClose();
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan transaksi.');
+      setErrorMsg(formatAppError(err, 'Gagal menyimpan transaksi.'));
     } finally {
       setSubmitting(false);
     }
